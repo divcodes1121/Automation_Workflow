@@ -13,7 +13,12 @@ archetypes generalize later):
     FLASH  — a sub-2s phase splash (Double Elixir / Overtime) inserted only when
              the phase change falls BETWEEN plays (never its own long clip)
     HERO   — the final signature play gets the longest window (the payoff)
-    VICTORY— the end screen closes the reel (recordings end on the banner)
+    VICTORY— the match ENDING closes the reel (the clock stopping, then the result)
+
+Every window is bounded by the battle itself, recovered from the match clock (see
+`_battle_window`). A match clip runs from the loading screen to past the crowns
+banner — right for the long-form, but a 40s reel that inherits that pre/post-roll
+opens on the arena fading in and ends on the app returning to the lobby.
 
 Everything stays chronological (no reordering — honest editing), hard cuts only
 (fast transitions/effects are the next slice; clip `role`s exist so that slice
@@ -27,6 +32,7 @@ from __future__ import annotations
 import logging
 import subprocess
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -42,8 +48,9 @@ _HOOK_PRE_S, _HOOK_POST_S = 2.0, 3.5     # open right on the action
 _BEAT_PRE_S, _BEAT_POST_S = 2.5, 3.0     # placement -> launch -> impact -> 1s after
 _HERO_PRE_S, _HERO_POST_S = 2.5, 5.0     # the payoff breathes a little longer
 _FLASH_PRE_S, _FLASH_POST_S = 0.5, 1.2   # phase splash: blink-and-it's-gone
-_VICTORY_TAIL_S = 3.0                    # recordings end on the Victory banner
+_VICTORY_LEAD_S, _VICTORY_TAIL_S = 1.0, 3.0  # the match ENDING, around the clock
 _MERGE_GAP_S = 0.25                      # near-adjacent windows fuse into one beat
+_MIN_CLIP_S = 0.75                       # shorter than this is a flicker, not a beat
 _MAX_REEL_S = 45.0                       # Shorts budget
 _CRF = 20
 
@@ -106,18 +113,30 @@ class HighlightEditor:
             )
         duration = float(analysis.get("duration_seconds") or 0.0)
         wanted = cards if cards else ({signature_card} if signature_card else set())
-        plays = sorted(
-            (float(e.get("timestamp_seconds") or 0.0), e["card"])
-            for e in analysis.get("events", [])
-            if e.get("card") in wanted
-        )
+        # The clip is longer than the battle (see _battle_window) and detection
+        # sometimes fires on a card the player never held (see _trusted_cards);
+        # either one hijacks the HOOK, which is by definition the FIRST play.
+        battle_start, battle_end = _battle_window(analysis, duration)
+        trusted = _trusted_cards(analysis)
+        plays: list[tuple[float, str]] = []
+        for event in analysis.get("events", []):
+            card = event.get("card")
+            if card not in wanted or card not in trusted:
+                continue
+            ts = float(event.get("timestamp_seconds") or 0.0)
+            if battle_start <= ts <= battle_end:
+                plays.append((ts, card))
+        plays.sort()
         if not plays:
             named = ", ".join(sorted(wanted)) or "(none)"
             raise HighlightError(
-                f"no plays of {named} found in this match; pick a card with --card"
+                f"no plays of {named} found between {battle_start:.0f}s and "
+                f"{battle_end:.0f}s (the battle itself); pick a card with --card"
             )
 
-        windows = _story_windows(plays, _phase_changes(analysis), duration)
+        windows = _story_windows(
+            plays, _phase_changes(analysis), duration, (battle_start, battle_end)
+        )
         clips = [
             HighlightClip(
                 index=i,
@@ -418,6 +437,111 @@ class HighlightEditor:
 # at t=2-3s, timer confidence 0.0) and must not become a flash.
 _SUSTAIN_STATES = 5
 
+# Battle-window recovery, all measured against the reference sessions.
+_MATCH_CLOCK_S = 180.0      # a match opens on 3:00
+_CLOCK_LEAD_MAX_S = 10.0    # how far back the opening clock may be extrapolated
+_CLOCK_DRIFT_S = 2.0        # tolerated wobble between the clock and wall time
+_MIN_CORROBORATING_PLAYS = 2  # a card seen played only once needs the deck to vouch
+
+
+def _trusted_cards(analysis: dict[str, Any]) -> set[str]:
+    """Cards whose detected plays the reel is willing to act on.
+
+    Play detection occasionally fires on a card the player does not even hold --
+    measured: a ``golem`` at match score 15 in a Miner cycle deck, on the second
+    the arena faded in, and a ``poison`` at 17 during a loading screen. Because
+    the HOOK is by definition the FIRST play, one such phantom decides where the
+    whole short opens, which is how reels came to start on the match intro.
+
+    A play needs one of two corroborations, either of which a single bad frame
+    match cannot fake:
+
+    * **The detected deck.** Built from ~100-200 observations per card, so it is
+      far more trustworthy than any one frame. It cannot vouch for a card it
+      missed, though: the read comes back 7-of-8 often enough to matter.
+    * **A repeat.** Across the reference sessions every phantom was played
+      exactly once, while real cards recur -- so a second play covers the card
+      the deck read dropped, and the two signals together leave no gap.
+
+    With neither available (no deck, nothing played twice) nothing is vetoed --
+    a reel with unverifiable timings still beats no reel at all.
+    """
+    trusted = {
+        c["slug"]
+        for c in ((analysis.get("player_deck") or {}).get("cards") or [])
+        if c.get("slug")
+    }
+    counts = Counter(
+        e["card"] for e in (analysis.get("events") or []) if e.get("card")
+    )
+    trusted |= {c for c, n in counts.items() if n >= _MIN_CORROBORATING_PLAYS}
+    return trusted or set(counts)
+
+
+def _battle_window(analysis: dict[str, Any], duration: float) -> tuple[float, float]:
+    """``(start, end)`` of the actual battle inside a match clip.
+
+    A match clip deliberately opens on the loading screen and runs past the
+    crowns banner -- that pre/post-roll is what makes the long-form watchable --
+    so a clip's ``[0, duration]`` is NOT the battle. Measured on the reference
+    sessions the clips carry 2-5s of intro and 5-14s of result screen. A 40s reel
+    has no room for either, and both were showing up: reels opened on the arena
+    fading in and closed on the app returning to the lobby.
+
+    The boundary is the match clock -- the same signal the splitter uses to find
+    matches in the first place. Two properties of that signal shape the rules:
+
+    * It is only legible once the arena is up (first reading is 2:57/2:58, never
+      3:00), so the start extrapolates back to a full clock.
+    * It does not stop when the match does. It FREEZES on screen (measured: held
+      at 1:05 for 5s over the result screen) and misreads over the confetti (an
+      impossible "6:00"). So the end is the last reading still ticking down in
+      step with wall time, and readings are chained against a fixed anchor rather
+      than their predecessor so a frozen clock cannot creep forward.
+    """
+    clock = [
+        (float(s["timestamp_seconds"]), float(s["time_remaining_seconds"]), s.get("phase"))
+        for s in (analysis.get("match_states") or [])
+        if s.get("time_remaining_seconds") is not None
+        # A Clash Royale clock never exceeds 3:00; anything above is a misread.
+        and 0.0 <= float(s["time_remaining_seconds"]) <= _MATCH_CLOCK_S
+    ]
+    if not clock:
+        # No readable clock -- an older analysis, or an uncalibrated profile.
+        # Nothing to bound the reel with, so fall back to the whole clip.
+        return 0.0, duration if duration else float("inf")
+
+    first_ts, first_sec, _ = clock[0]
+    start = max(0.0, first_ts - min(max(_MATCH_CLOCK_S - first_sec, 0.0), _CLOCK_LEAD_MAX_S))
+
+    anchor_ts, anchor_sec, anchor_phase = clock[0]
+    end = first_ts
+    for ts, sec, phase in clock[1:]:
+        if abs(sec - (anchor_sec - (ts - anchor_ts))) <= _CLOCK_DRIFT_S:
+            end = ts
+        elif phase == "overtime" and anchor_phase != "overtime":
+            # Overtime restarts the clock, and it is the ONLY legitimate reset:
+            # a jump back to "regulation" is the result screen misreading, which
+            # is exactly what used to drag the window to the end of the clip.
+            anchor_ts, anchor_sec, anchor_phase = ts, sec, phase
+            end = ts
+
+    # A card cannot be played after the match is over, so a play past the clock
+    # means the clock read failed, not that the play is spurious -- trust the
+    # play. (Seen on a clip where the splitter fused two matches into one: the
+    # clock restarts mid-clip, and without this the reel would stop halfway.)
+    trusted = _trusted_cards(analysis)
+    last_play = max(
+        (
+            float(e.get("timestamp_seconds") or 0.0)
+            for e in analysis.get("events") or []
+            if e.get("card") in trusted
+        ),
+        default=0.0,
+    )
+    end = max(end, last_play)
+    return start, min(end, duration) if duration else end
+
 
 def _phase_changes(analysis: dict[str, Any]) -> list[dict[str, Any]]:
     """First sustained Double-Elixir switch + Overtime start, from the 2G timeline."""
@@ -453,12 +577,25 @@ def _story_windows(
     plays: list[tuple[float, str]],
     phase_changes: list[dict[str, Any]],
     duration: float,
+    battle: tuple[float, float],
 ) -> list[dict[str, Any]]:
     """Arrange hook/beats/hero/victory + phase flashes into merged windows.
 
     ``plays`` is ``(timestamp, card)`` so a reel can span several cards; each
     window is labelled with the card that was actually played at that moment.
+
+    ``battle`` bounds every window (see :func:`_battle_window`). Windows lead and
+    trail their event by seconds, so without it the opening beat reaches back
+    into the loading screen and the closing one runs on into the lobby -- the
+    clip has both, on purpose, but a short cannot afford either.
     """
+    battle_start, battle_end = battle
+    # The reel may run just past the final second -- the tower falling and
+    # "Match Over" are the payoff -- but no further.
+    limit = battle_end + _VICTORY_TAIL_S
+    if duration:
+        limit = min(duration, limit)
+
     raw: list[dict[str, Any]] = []
 
     # Hook = first play, tight. Hero = last play, longer. Middles = beats.
@@ -472,7 +609,7 @@ def _story_windows(
             role, pre, post, lab = HighlightRole.BEAT, _BEAT_PRE_S, _BEAT_POST_S, label
         raw.append(
             {"ts": ts, "role": role, "card": card, "phase": None, "label": lab,
-             "start": max(0.0, ts - pre), "end": min(duration, ts + post) if duration else ts + post}
+             "start": max(battle_start, ts - pre), "end": min(limit, ts + post)}
         )
 
     # Merge overlapping/near-adjacent play windows (keeps the earlier clip's
@@ -501,17 +638,21 @@ def _story_windows(
         merged.append(
             {"ts": ts, "role": HighlightRole.FLASH, "card": None,
              "phase": change["phase"], "label": change["label"],
-             "start": max(0.0, ts - _FLASH_PRE_S),
-             "end": min(duration, ts + _FLASH_POST_S) if duration else ts + _FLASH_POST_S}
+             "start": max(battle_start, ts - _FLASH_PRE_S),
+             "end": min(limit, ts + _FLASH_POST_S)}
         )
 
-    # Victory screen closes the reel (recordings end on the banner). Skip it if
-    # the hero window already reaches the end.
-    if duration > _VICTORY_TAIL_S and last_end < duration - _MERGE_GAP_S:
+    # The ending closes the reel: the last second of play into the result. It is
+    # anchored to the CLOCK, not to the clip -- the clip's final seconds are the
+    # app fading back to the lobby, which is what made every reel end on a wait.
+    # Starting at last_end keeps it contiguous when the hero already runs into
+    # the ending, so the payoff flows straight through instead of replaying.
+    victory_start = max(last_end, battle_end - _VICTORY_LEAD_S)
+    if limit - victory_start >= _MIN_CLIP_S:
         merged.append(
-            {"ts": duration, "role": HighlightRole.VICTORY, "card": None,
+            {"ts": battle_end, "role": HighlightRole.VICTORY, "card": None,
              "phase": None, "label": "VICTORY",
-             "start": duration - _VICTORY_TAIL_S, "end": duration}
+             "start": victory_start, "end": limit}
         )
 
     merged.sort(key=lambda w: w["start"])
