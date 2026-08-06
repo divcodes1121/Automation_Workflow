@@ -97,3 +97,11 @@ experiments/**/models/
 
 # Session scratch work (spikes, contact sheets, probes)
 .scratch/
+
+# YouTube dataset subsystem: collected data, exports, images and logs are all
+# derived (rebuild with youtube_dataset/collect.py + export.py) and large.
+# The code, including the query catalogue and seed channel list, stays tracked.
+youtube_dataset/data/
+youtube_dataset/exports/
+youtube_dataset/thumbnails/
+youtube_dataset/logs/

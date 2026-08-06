@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.services.highlight_editor import HIGHLIGHT_CARDS
+from backend.services.title_intelligence import load_title_intelligence, score_title
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,13 @@ def pick_title(
 
     Selection rotates deterministically on ``seed`` so consecutive uploads differ
     without being random (the same video always yields the same title).
+
+    When the offline dataset has produced ``title_intelligence.json``, the
+    eligible titles are RANKED by measured evidence first -- words, formula
+    wording and length band associated with above-median views on real Clash
+    Royale uploads -- and the seed rotation becomes the tie-break. Without that
+    artifact (the normal state until the collector has been run) the ranking is
+    a no-op and selection is exactly the rotation it always was.
     """
     templates = _load_templates().get(kind, [])
     eligible = [
@@ -90,16 +98,45 @@ def pick_title(
         return fallback
 
     # Two videos in one day's batch must not share a title -- they would compete
-    # with each other in search and read as spam. Walk the rotation until an
-    # unused one turns up; different videos can have different eligible pools, so
-    # equal seeds are not enough to guarantee distinctness.
+    # with each other in search and read as spam. Both paths below walk their
+    # ordering until an unused title turns up; different videos can have
+    # different eligible pools, so equal seeds are not enough on their own.
     taken = avoid or set()
-    for step in range(len(eligible)):
-        chosen = eligible[(seed + step) % len(eligible)]
+    intelligence = load_title_intelligence()
+
+    if not intelligence.available:
+        # No dataset collected yet: the original deterministic rotation, kept
+        # exactly as it was so publishing behaviour is unchanged by default.
+        for step in range(len(eligible)):
+            chosen = eligible[(seed + step) % len(eligible)]
+            try:
+                title = chosen["text"].format(**facts)[:100]
+            except KeyError:  # a placeholder with no matching fact
+                continue
+            if title not in taken:
+                return title
+        return fallback
+
+    # Evidence-ranked path. Render first -- the measurements describe finished
+    # titles, not patterns -- then sort by measured effect with the rotation as
+    # the tie-break, so the choice stays deterministic and a batch still varies.
+    rendered: list[tuple[int, str]] = []
+    for position, template in enumerate(eligible):
         try:
-            title = chosen["text"].format(**facts)[:100]
-        except KeyError:  # a placeholder with no matching fact
+            rendered.append((position, template["text"].format(**facts)[:100]))
+        except KeyError:
             continue
+    if not rendered:
+        return fallback
+
+    count = len(rendered)
+    rendered.sort(
+        key=lambda item: (
+            -round(score_title(item[1], intelligence), 4),
+            (item[0] - seed) % count,
+        )
+    )
+    for _position, title in rendered:
         if title not in taken:
             return title
     return fallback
