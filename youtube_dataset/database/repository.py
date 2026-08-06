@@ -211,6 +211,29 @@ class DatasetRepository:
         row.last_updated_at = _utcnow()
         return row, created
 
+    def ensure_channel(self, channel_id: str, channel_title: str | None = None) -> Channel:
+        """Create a bare channel row if absent, WITHOUT counting a hit.
+
+        ``videos.channel_id`` is a real foreign key, so a video row cannot be
+        written before its channel exists. This is the "just make the parent
+        row exist" version, used on paths where the sighting should not also
+        count toward the discovery threshold.
+        """
+        row = self._session.get(Channel, channel_id)
+        if row is None:
+            row = Channel(
+                channel_id=channel_id,
+                title=channel_title,
+                discovered_via="discovered",
+                crawl_state="pending",
+                cr_hits=0,
+            )
+            self._session.add(row)
+            self._session.flush()
+        elif channel_title and not row.title:
+            row.title = channel_title
+        return row
+
     def note_channel_hit(self, channel_id: str, channel_title: str | None) -> Channel:
         """Record that a Clash Royale video was seen from ``channel_id``."""
         row = self._session.get(Channel, channel_id)

@@ -86,9 +86,22 @@ class QuotaTracker:
             )
 
     def charge(self, endpoint: str) -> int:
-        """Record one successful call to ``endpoint``; return the day total."""
+        """Record one call to ``endpoint`` and commit; return the day total.
+
+        Committed immediately, and deliberately so. YouTube has already counted
+        the call by this point, so if the ledger were left in the same
+        transaction as the rows being written, any later failure would roll the
+        charge back and the tracker would believe it had budget it no longer
+        has. That drift is dangerous here specifically: this project's budget
+        sits just under the daily cap to protect the uploader, so an
+        under-count can turn into a real ``quotaExceeded`` on a publish run.
+        """
         cost = self.settings.quota_cost(endpoint)
         total = self.repository.record_quota(self.quota_day(), endpoint, cost)
+        try:
+            self.repository.commit()
+        except Exception:  # noqa: BLE001 - accounting must not break collection
+            LOGGER.exception("could not persist the quota ledger")
         self.spent_this_run += cost
         self.calls_this_run += 1
         self.by_endpoint[endpoint] = self.by_endpoint.get(endpoint, 0) + cost

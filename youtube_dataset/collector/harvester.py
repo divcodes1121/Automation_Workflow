@@ -121,7 +121,15 @@ class Collector:
             self._report.stopped_on_quota = True
             self._report.warnings.append(str(exc))
         finally:
-            self._repo.commit()
+            # A failed flush leaves the session unusable until it is rolled
+            # back, so a bare commit() here would mask the real exception with
+            # PendingRollbackError and lose the run report as well.
+            try:
+                self._repo.commit()
+            except Exception as exc:  # noqa: BLE001 - reported, never raised
+                LOGGER.warning("final commit failed (%s); rolling back", exc)
+                self._repo.rollback()
+                self._report.warnings.append(f"final commit failed: {exc}")
             self._report.finished_at = datetime.now(timezone.utc)
             self._report.quota_spent = self._quota.spent_this_run
             self._report.quota_remaining = self._quota.remaining()
@@ -398,6 +406,12 @@ class Collector:
             values = parse_search_item(item, query=slice_row.query)
             if not values:
                 continue
+            # The channel row MUST exist before the video row: videos.channel_id
+            # is a real foreign key, and inserting the video first fails the
+            # constraint on autoflush for any channel we have not seen before --
+            # which is most of them during discovery.
+            if values.get("channel_id"):
+                self._repo.note_channel_hit(values["channel_id"], values.get("channel_title"))
             # thin=True: a search snippet has a truncated description and no
             # duration/statistics, so it may only fill blanks on a known row.
             _row, created = self._repo.upsert_video(values, thin=True)
@@ -406,8 +420,6 @@ class Collector:
                 self._report.new_videos += 1
             else:
                 self._report.updated_videos += 1
-            if values.get("channel_id"):
-                self._repo.note_channel_hit(values["channel_id"], values.get("channel_title"))
 
         slice_row.results_seen = (slice_row.results_seen or 0) + len(items)
         slice_row.new_videos = (slice_row.new_videos or 0) + new_count
@@ -450,6 +462,11 @@ class Collector:
                 if not values:
                     continue
                 values.pop("_privacy_status", None)
+                # Same foreign-key ordering rule as the search path: the parent
+                # channel row has to exist first. Not a "hit" -- hydration is
+                # not a discovery signal, so it must not move the threshold.
+                if values.get("channel_id"):
+                    self._repo.ensure_channel(values["channel_id"], values.get("channel_title"))
                 _row, created = self._repo.upsert_video(values)
                 if created:
                     self._report.new_videos += 1
