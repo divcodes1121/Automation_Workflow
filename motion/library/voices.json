@@ -1,0 +1,17 @@
+{
+  "_doc": "Narrator profiles = timbre x engine x FX. Timbres are Kokoro's English voices (Apache-2.0, synthetic). With engine 'chatterbox'/'chatterbox-turbo' the Kokoro timbre is CLONED into Chatterbox from a 12s reference, so the delivery is emotional while the identity stays consistent across a video. A video uses ONE profile for every line. 'own' = the creator's own reference recording (--voice-ref): the most human option.",
+  "timbres": ["am_michael", "am_fenrir", "am_puck", "am_adam", "am_echo", "am_eric", "am_liam", "am_onyx",
+              "bm_daniel", "bm_fable", "bm_george", "bm_lewis",
+              "af_heart", "af_bella", "af_nicole", "af_sarah", "af_nova", "af_sky", "af_river", "af_jessica",
+              "af_kore", "af_alloy", "af_aoede",
+              "bf_emma", "bf_isabella", "bf_alice", "bf_lily", "am_santa"],
+  "engines": ["chatterbox-turbo", "chatterbox", "kokoro"],
+  "fx": {
+    "natural":  "light presence + small room (default, most human)",
+    "caster":   "broadcast presence, tighter compression",
+    "stadium":  "big arena reverb tail",
+    "radio":    "band-limited walkie/radio",
+    "deep":     "pitched down 2 semitones, trailer-style"
+  },
+  "default": {"engine": "chatterbox-turbo", "timbre": "am_michael", "fx": "natural"}
+}

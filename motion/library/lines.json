@@ -1,0 +1,623 @@
+{
+ "_doc": "Commentary voice lines by trigger: [text, emotion]. Emotions: hype | shout | dramatic | tense | cool. Chatterbox Turbo also understands [gasp] [laugh] [chuckle] [sigh] [groan]; standard Chatterbox reads them literally, so tagged lines are only used with the turbo model. Same honesty rules as captions.",
+ "hook_overtime": [
+  [
+   "Sudden death! Next tower wins!",
+   "dramatic"
+  ],
+  [
+   "Overtime. One tower decides it.",
+   "dramatic"
+  ],
+  [
+   "It went to overtime... watch how this ends.",
+   "tense"
+  ],
+  [
+   "Sudden death! Who breaks first?",
+   "dramatic"
+  ],
+  [
+   "All tied up. Next tower takes it!",
+   "dramatic"
+  ],
+  [
+   "Three minutes wasn't enough. Overtime!",
+   "hype"
+  ],
+  [
+   "One mistake ends this. Sudden death!",
+   "dramatic"
+  ],
+  [
+   "[gasp] Sudden death! Next tower wins!",
+   "dramatic"
+  ]
+ ],
+ "hook_regular": [
+  [
+   "Watch this {card} push until the end!",
+   "hype"
+  ],
+  [
+   "The whole game, in forty seconds.",
+   "cool"
+  ],
+  [
+   "Every key moment. One short. Let's go!",
+   "hype"
+  ],
+  [
+   "Full match, no fluff!",
+   "hype"
+  ],
+  [
+   "This {card} deck... just watch.",
+   "cool"
+  ],
+  [
+   "Keep watching, it gets intense!",
+   "hype"
+  ]
+ ],
+ "rewind": [
+  [
+   "Let's run it back!",
+   "hype"
+  ],
+  [
+   "Okay, from the top.",
+   "cool"
+  ],
+  [
+   "Rewind!",
+   "hype"
+  ],
+  [
+   "How did we get here?",
+   "cool"
+  ],
+  [
+   "Let's go back to the start.",
+   "cool"
+  ],
+  [
+   "Run it back!",
+   "hype"
+  ],
+  [
+   "Let's go back.",
+   "cool"
+  ],
+  [
+   "Back to the beginning!",
+   "hype"
+  ],
+  [
+   "Rewind it!",
+   "hype"
+  ],
+  [
+   "From the start.",
+   "cool"
+  ],
+  [
+   "Here's how it began.",
+   "cool"
+  ]
+ ],
+ "deck_title": [
+  [
+   "{deck}!",
+   "cool"
+  ],
+  [
+   "Today: {deck}.",
+   "cool"
+  ],
+  [
+   "We're running {deck}.",
+   "cool"
+  ],
+  [
+   "{deck}. Let's go!",
+   "hype"
+  ],
+  [
+   "Here's the deck.",
+   "cool"
+  ],
+  [
+   "Here's {deck}.",
+   "cool"
+  ],
+  [
+   "{deck}, let's run it.",
+   "hype"
+  ],
+  [
+   "Deck check: {deck}.",
+   "cool"
+  ]
+ ],
+ "play_wincon": [
+  [
+   "{card}, let's go!",
+   "hype"
+  ],
+  [
+   "Here comes the {card}!",
+   "hype"
+  ],
+  [
+   "Send the {card}!",
+   "hype"
+  ],
+  [
+   "{card} on the bridge!",
+   "hype"
+  ],
+  [
+   "{card} time!",
+   "hype"
+  ],
+  [
+   "{card} heading in!",
+   "hype"
+  ],
+  [
+   "Here's the push!",
+   "hype"
+  ],
+  [
+   "{card}, go!",
+   "shout"
+  ],
+  [
+   "Pressure with the {card}!",
+   "hype"
+  ],
+  [
+   "{card} on the way!",
+   "hype"
+  ]
+ ],
+ "play_spell": [
+  [
+   "{card}!",
+   "shout"
+  ],
+  [
+   "Boom!",
+   "shout"
+  ],
+  [
+   "{card}, right there!",
+   "hype"
+  ],
+  [
+   "Spell it!",
+   "hype"
+  ],
+  [
+   "{card} incoming!",
+   "shout"
+  ],
+  [
+   "Nice {card}!",
+   "hype"
+  ],
+  [
+   "Cast it!",
+   "hype"
+  ],
+  [
+   "There it is!",
+   "hype"
+  ]
+ ],
+ "play_evo": [
+  [
+   "Evo {card}!",
+   "hype"
+  ],
+  [
+   "The evo is here!",
+   "hype"
+  ],
+  [
+   "Evolved {card}!",
+   "hype"
+  ],
+  [
+   "Evolution time!",
+   "hype"
+  ],
+  [
+   "Evo {card} is in!",
+   "hype"
+  ],
+  [
+   "Here comes the evo!",
+   "hype"
+  ]
+ ],
+ "defense": [
+  [
+   "Hold the line!",
+   "tense"
+  ],
+  [
+   "Here they come...",
+   "tense"
+  ],
+  [
+   "Defend this!",
+   "shout"
+  ],
+  [
+   "Under pressure!",
+   "tense"
+  ],
+  [
+   "Not today!",
+   "shout"
+  ],
+  [
+   "[gasp] Incoming!",
+   "tense"
+  ],
+  [
+   "Block it!",
+   "shout"
+  ],
+  [
+   "Stop them!",
+   "shout"
+  ],
+  [
+   "Wall up!",
+   "hype"
+  ],
+  [
+   "Brace!",
+   "tense"
+  ],
+  [
+   "Guard the tower!",
+   "shout"
+  ]
+ ],
+ "attack": [
+  [
+   "Go go go!",
+   "shout"
+  ],
+  [
+   "Push it!",
+   "hype"
+  ],
+  [
+   "Pressure!",
+   "hype"
+  ],
+  [
+   "All in!",
+   "shout"
+  ],
+  [
+   "Keep pushing!",
+   "hype"
+  ],
+  [
+   "Hit that tower!",
+   "shout"
+  ],
+  [
+   "Charge!",
+   "shout"
+  ],
+  [
+   "Over the bridge!",
+   "hype"
+  ],
+  [
+   "Max pressure!",
+   "hype"
+  ],
+  [
+   "Storm it!",
+   "shout"
+  ],
+  [
+   "No mercy!",
+   "shout"
+  ]
+ ],
+ "fight": [
+  [
+   "Look at this!",
+   "hype"
+  ],
+  [
+   "Total chaos!",
+   "hype"
+  ],
+  [
+   "Wait for it...",
+   "tense"
+  ],
+  [
+   "So much happening!",
+   "hype"
+  ],
+  [
+   "[laugh] What is going on?",
+   "hype"
+  ],
+  [
+   "Big fight!",
+   "hype"
+  ],
+  [
+   "What a fight!",
+   "hype"
+  ],
+  [
+   "Huge clash!",
+   "hype"
+  ],
+  [
+   "Everyone's in!",
+   "hype"
+  ],
+  [
+   "Mayhem!",
+   "hype"
+  ],
+  [
+   "[gasp] Look at this fight!",
+   "hype"
+  ]
+ ],
+ "double": [
+  [
+   "Double elixir!",
+   "hype"
+  ],
+  [
+   "One minute left, double elixir!",
+   "hype"
+  ],
+  [
+   "Elixir times two!",
+   "hype"
+  ],
+  [
+   "Double elixir, here we go!",
+   "hype"
+  ],
+  [
+   "Last minute!",
+   "hype"
+  ],
+  [
+   "Elixir is doubled!",
+   "hype"
+  ]
+ ],
+ "final10": [
+  [
+   "Ten seconds left!",
+   "tense"
+  ],
+  [
+   "Final seconds!",
+   "tense"
+  ],
+  [
+   "Clock's running out!",
+   "tense"
+  ],
+  [
+   "Ten seconds!",
+   "tense"
+  ],
+  [
+   "Beat the clock!",
+   "tense"
+  ],
+  [
+   "Final countdown!",
+   "tense"
+  ]
+ ],
+ "overtime": [
+  [
+   "Overtime!",
+   "shout"
+  ],
+  [
+   "Sudden death!",
+   "shout"
+  ],
+  [
+   "We're going to overtime!",
+   "shout"
+  ],
+  [
+   "It's overtime!",
+   "shout"
+  ],
+  [
+   "Next tower wins!",
+   "shout"
+  ],
+  [
+   "Bonus time!",
+   "hype"
+  ]
+ ],
+ "opp_no_elixir": [
+  [
+   "They're out of elixir!",
+   "hype"
+  ],
+  [
+   "Zero elixir. Punish it!",
+   "hype"
+  ],
+  [
+   "Empty tank!",
+   "hype"
+  ],
+  [
+   "Nothing left in the tank!",
+   "hype"
+  ],
+  [
+   "Punish it now!",
+   "hype"
+  ]
+ ],
+ "climax_overtime": [
+  [
+   "This is it...",
+   "tense"
+  ],
+  [
+   "Moment of truth...",
+   "tense"
+  ],
+  [
+   "Now or never...",
+   "tense"
+  ],
+  [
+   "All or nothing...",
+   "tense"
+  ],
+  [
+   "Here it is...",
+   "tense"
+  ],
+  [
+   "Everything on this...",
+   "tense"
+  ],
+  [
+   "The decider...",
+   "tense"
+  ]
+ ],
+ "climax_regular": [
+  [
+   "Final push...",
+   "tense"
+  ],
+  [
+   "Here we go...",
+   "tense"
+  ],
+  [
+   "And now...",
+   "tense"
+  ],
+  [
+   "The finish...",
+   "tense"
+  ],
+  [
+   "Last push...",
+   "tense"
+  ],
+  [
+   "Here it comes...",
+   "tense"
+  ]
+ ],
+ "result": [
+  [
+   "G G!",
+   "hype"
+  ],
+  [
+   "G G, well played!",
+   "cool"
+  ],
+  [
+   "G G!",
+   "cool"
+  ],
+  [
+   "Good game!",
+   "hype"
+  ],
+  [
+   "That's a wrap!",
+   "cool"
+  ],
+  [
+   "G G, everyone!",
+   "hype"
+  ]
+ ],
+ "rank": [
+  [
+   "Number {rank_word}!",
+   "hype"
+  ],
+  [
+   "Number {rank_word}...",
+   "cool"
+  ],
+  [
+   "At number {rank_word}!",
+   "hype"
+  ],
+  [
+   "Coming in at number {rank_word}!",
+   "hype"
+  ],
+  [
+   "Number {rank_word}!",
+   "shout"
+  ],
+  [
+   "And number {rank_word}...",
+   "tense"
+  ]
+ ],
+ "play_hero": [
+  [
+   "Hero {card}!",
+   "hype"
+  ],
+  [
+   "The hero is here!",
+   "hype"
+  ],
+  [
+   "Here comes hero {card}!",
+   "hype"
+  ],
+  [
+   "Hero time!",
+   "hype"
+  ]
+ ],
+ "play_unit": [
+  [
+   "{card} in!",
+   "hype"
+  ],
+  [
+   "Bring in the {card}!",
+   "hype"
+  ],
+  [
+   "{card} joins the fight!",
+   "hype"
+  ]
+ ]
+}

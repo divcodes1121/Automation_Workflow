@@ -44,6 +44,54 @@ Useful flags: `--no-shorts` (split and merge only), `--no-merge`,
 
 ---
 
+## Edited videos: Shorts + long-form (`motion/`)
+
+`motion/` is a separate editor that produces fully edited videos instead of plain
+cut-and-merge clips. Give it one recording with 3–4 matches and it makes **2 Shorts
+per match** and **one long-form video** of the whole session:
+
+```bash
+.venv/Scripts/python.exe -m motion.main session gameplay/incoming/recording.mp4
+```
+
+| Output | Where |
+|---|---|
+| 2 edited Shorts per match, each from a random template | `edited/sessions/<name>/shorts/` |
+| Full-screen long-form of every match + YouTube chapters | `edited/sessions/<name>/<name>.longform.mp4`, `.chapters.txt` |
+| What was made, with which template | `edited/sessions/<name>/session.json` |
+
+Re-running is cheap: each video is only remade if its input or plan changed.
+
+**What's in it:**
+
+- **864 templates in 24 themes** (648 Shorts, 216 long-form). Themes include Neon Arcade, Cinematic Gold, Comic Book, Retro VHS and Film Trailer. Each template fixes a colour look, fonts, palette, text animations, transition families, effects for every moment type, a narrator and a music seed.
+- **Shorts formats:**
+  - *replay*: cold open → rewind → deck → whole-match summary → climax → result
+  - *top 5*: ranked countdown with slow-motion
+  - *speedrun*: one continuous take with fast-forward
+- **Long-form:** pure gameplay, full screen. Pause → rewind → slow-motion replays, card call-outs, phase banners and a "THE FINISH" moment are all drawn on the gameplay itself. Music, game audio and on-screen text, no narrator.
+- **Library:**
+  - 1,439 effect presets
+  - 306 transitions
+  - 1,646 captions, plus 12,480 card-specific captions
+  - 145 voice lines
+  - 420 narrator profiles
+
+  Captions, effects and transitions are shuffled per video with no repeats and no back-to-back families. Hooks and looks don't repeat within a session.
+- **Original music** is synthesized per video (no copyright). The **narrator voice** in Shorts is local, expressive TTS (Chatterbox Turbo, with Kokoro as fallback), run in its own virtual environment (`tts_worker/`).
+- **Deck display** follows the official slot rules (slot 1 Evolution, slot 2 Hero/Champion, slot 3 Wild) and shows evo/hero art. Cards still marked `needs_review` are never shown.
+- **Honesty rules:** on-screen text never states who won, and nothing strobes.
+
+**To add your own captions, voice lines, effects, transitions or whole themes,** drop
+JSON files into `motion/library/user/`. They are picked up automatically, and each new
+theme adds 36 templates. See `motion/library/user/README.md`.
+
+**Docs:**
+- Full command list and edit types: [`docs/MOTION_MANUAL.md`](docs/MOTION_MANUAL.md)
+- Editing playbook: `.claude/skills/cr-video-editor/SKILL.md`
+
+---
+
 ## Publishing to YouTube
 
 One command produces and publishes a day's batch: **1 long-form video + 1 short
@@ -266,6 +314,11 @@ analyzer/       Computer vision (classical, no ML). Reads footage, writes JSON.
 backend/        Pipeline + editing. Reads the analyzer's JSON as plain dicts.
 asset_manager/  Standalone asset library. Editor resolves assets by symbolic
                 name (bass_thud, emoji_fire), never by filename.
+motion/         Template-driven editor for Shorts and the long-form. It reads the
+                analyzer's JSON and runs the analyzer CLI; it never imports
+                backend or analyzer.
+tts_worker/     Text-to-speech scripts that run in their own virtual
+                environments (Chatterbox, Kokoro).
 ```
 
 `auto` drives the analyzer through its CLI rather than importing it, which keeps
@@ -311,9 +364,10 @@ FFPROBE_PATH=C:/path/to/ffprobe.exe
 
 ## Notes
 
-- Shorts currently render with **no effects and no captions** — raw event-synced
-  cuts carrying the original Clash Royale audio. The effects engine, animated
-  captions and meme layer exist and are wired, but are off in this path.
+- Shorts made by `backend.main auto` are still raw event-synced cuts with no
+  effects. For fully edited Shorts and the long-form, use `motion.main session`
+  (see above).
+- `motion/cache/` and `gameplay/downloads/` are gitignored, along with `edited/`.
 - Gameplay footage, the asset library and `Memes/` are gitignored (size and
   third-party licensing); everything under them is regenerable or local.
 - The narrated long-form pipeline (TTS → subtitles → thumbnail → YouTube upload)
