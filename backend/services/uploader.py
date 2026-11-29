@@ -19,7 +19,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Callable, Any
 
 from backend.config import Settings, get_settings
 from backend.models import Project, UploadResult
@@ -185,8 +185,13 @@ class YouTubeUploader:
         """
         return self.upload_request(self.prepare(project, video, thumbnail, privacy))
 
-    def upload_request(self, request: dict[str, Any]) -> UploadResult:
-        """Execute a request built by :meth:`prepare`/:meth:`prepare_video`."""
+    def upload_request(
+        self, request: dict[str, Any], on_progress: Callable[[float], None] | None = None
+    ) -> UploadResult:
+        """Execute a request built by :meth:`prepare`/:meth:`prepare_video`.
+
+        ``on_progress`` (optional) receives the uploaded fraction, 0..1, after each chunk.
+        """
         title = request["body"]["snippet"]["title"]
         youtube = self._service()
 
@@ -216,6 +221,8 @@ class YouTubeUploader:
                     attempts = 0
                     if status:
                         logger.info("Upload progress: %d%%", int(status.progress() * 100))
+                        if on_progress:
+                            on_progress(status.progress())
                 except _RETRYABLE as exc:
                     # The connection dropped mid-chunk. The resumable session is
                     # still valid, so backing off and continuing resumes from the

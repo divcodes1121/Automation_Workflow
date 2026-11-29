@@ -61,7 +61,8 @@ def _to_mono(audio: Any):
     return np.asarray(audio).reshape(-1)
 
 
-def _synthesize_segment(pipeline: Any, text: str, voice: str, wav_path: Path) -> dict:
+def _synthesize_segment(pipeline: Any, text: str, voice: str, wav_path: Path,
+                        speed: float = 1.0) -> dict:
     """Synthesise one segment to ``wav_path``; return its manifest entry data."""
     import numpy as np
     import soundfile as sf
@@ -71,7 +72,7 @@ def _synthesize_segment(pipeline: Any, text: str, voice: str, wav_path: Path) ->
     words: list[dict[str, Any]] = []
     offset = 0.0  # seconds of audio already emitted for this segment
 
-    for chunk in pipeline(text, voice=voice):
+    for chunk in pipeline(text, voice=voice, speed=speed):
         audio = getattr(chunk, "audio", None)
         if audio is None:
             continue
@@ -126,7 +127,10 @@ def main(argv: list[str]) -> int:
     for segment in segments:
         index = int(segment["index"])
         wav_path = output_dir / f"{index:03d}.wav"
-        data = _synthesize_segment(pipeline, segment["text"], voice, wav_path)
+        # Optional per-segment overrides (used by motion/ hype voice-overs);
+        # absent -> the request-level voice at normal speed, as before.
+        data = _synthesize_segment(pipeline, segment["text"], segment.get("voice", voice), wav_path,
+                                   float(segment.get("speed", 1.0)))
         data.update(index=index, segment_uuid=segment["segment_uuid"])
         out_segments.append(data)
         _log(

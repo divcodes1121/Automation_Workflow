@@ -1,0 +1,250 @@
+{
+  "_doc": "Text style presets: font (punch=Luckiest Guy, comic=Bangers, tall=Anton, round=Titan One, block=Bungee), colour as RGB, animation (pop|slam|rise|words), angle, optional glow. Tags pick from the lists in 'by_tag'.",
+  "styles": {
+    "punch_yellow": {
+      "style": "punch",
+      "color": [
+        255,
+        214,
+        0
+      ],
+      "anim": "pop",
+      "angle": -4
+    },
+    "punch_white": {
+      "style": "punch",
+      "color": [
+        255,
+        255,
+        255
+      ],
+      "anim": "pop",
+      "angle": -3
+    },
+    "punch_red": {
+      "style": "punch",
+      "color": [
+        255,
+        60,
+        60
+      ],
+      "anim": "slam",
+      "angle": -4
+    },
+    "slam_yellow": {
+      "style": "punch",
+      "color": [
+        255,
+        214,
+        0
+      ],
+      "anim": "slam",
+      "angle": -5
+    },
+    "slam_white": {
+      "style": "punch",
+      "color": [
+        255,
+        255,
+        255
+      ],
+      "anim": "slam",
+      "angle": 3
+    },
+    "comic_cyan": {
+      "style": "comic",
+      "color": [
+        60,
+        225,
+        255
+      ],
+      "anim": "pop",
+      "angle": -6
+    },
+    "comic_yellow": {
+      "style": "comic",
+      "color": [
+        255,
+        214,
+        0
+      ],
+      "anim": "slam",
+      "angle": 5
+    },
+    "comic_pink": {
+      "style": "comic",
+      "color": [
+        255,
+        70,
+        200
+      ],
+      "anim": "pop",
+      "angle": -5
+    },
+    "tall_white": {
+      "style": "tall",
+      "color": [
+        255,
+        255,
+        255
+      ],
+      "anim": "rise",
+      "angle": 0
+    },
+    "tall_yellow": {
+      "style": "tall",
+      "color": [
+        255,
+        214,
+        0
+      ],
+      "anim": "rise",
+      "angle": -2
+    },
+    "round_green": {
+      "style": "round",
+      "color": [
+        80,
+        255,
+        120
+      ],
+      "anim": "pop",
+      "angle": -4
+    },
+    "round_purple": {
+      "style": "round",
+      "color": [
+        200,
+        110,
+        255
+      ],
+      "anim": "pop",
+      "angle": 4
+    },
+    "block_orange": {
+      "style": "block",
+      "color": [
+        255,
+        150,
+        30
+      ],
+      "anim": "slam",
+      "angle": -3
+    },
+    "block_white": {
+      "style": "block",
+      "color": [
+        255,
+        255,
+        255
+      ],
+      "anim": "rise",
+      "angle": 0
+    },
+    "glow_gold": {
+      "style": "punch",
+      "color": [
+        255,
+        214,
+        0
+      ],
+      "anim": "pop",
+      "angle": -6,
+      "glow": [
+        255,
+        190,
+        0
+      ]
+    },
+    "glow_cyan": {
+      "style": "comic",
+      "color": [
+        200,
+        250,
+        255
+      ],
+      "anim": "pop",
+      "angle": 5,
+      "glow": [
+        60,
+        200,
+        255
+      ]
+    },
+    "glow_red": {
+      "style": "punch",
+      "color": [
+        255,
+        230,
+        230
+      ],
+      "anim": "slam",
+      "angle": -4,
+      "glow": [
+        255,
+        40,
+        40
+      ]
+    },
+    "words_white": {
+      "style": "punch",
+      "color": [
+        255,
+        255,
+        255
+      ],
+      "anim": "words",
+      "angle": -3
+    }
+  },
+  "by_tag": {
+    "defense": [
+      "punch_red",
+      "glow_red",
+      "comic_pink",
+      "block_orange"
+    ],
+    "attack": [
+      "slam_yellow",
+      "comic_yellow",
+      "block_orange",
+      "glow_gold"
+    ],
+    "fight": [
+      "comic_cyan",
+      "punch_white",
+      "slam_white",
+      "round_purple",
+      "glow_cyan"
+    ],
+    "final10": [
+      "glow_red",
+      "tall_yellow"
+    ],
+    "opp_no_elixir": [
+      "comic_pink",
+      "round_purple",
+      "glow_cyan"
+    ],
+    "ff": [
+      "tall_white",
+      "block_white",
+      "tall_yellow"
+    ],
+    "default": [
+      "punch_yellow",
+      "punch_white",
+      "comic_cyan",
+      "slam_yellow",
+      "round_green",
+      "glow_gold"
+    ],
+    "rank": [
+      "glow_gold",
+      "glow_red",
+      "glow_cyan",
+      "block_orange",
+      "comic_yellow"
+    ]
+  }
+}

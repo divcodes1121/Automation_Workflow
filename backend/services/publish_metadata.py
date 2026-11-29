@@ -473,3 +473,142 @@ def load_analysis(path: Path | str | None) -> dict[str, Any]:
     except (OSError, ValueError) as exc:
         logger.warning("Could not read analysis %s: %s", path, exc)
         return {}
+
+
+# --------------------------------------------------------------------------- #
+# Edited videos from motion/ (template-driven Shorts + full-screen long-form)
+# --------------------------------------------------------------------------- #
+# These differ from the raw cuts above in ways the description must state
+# truthfully: the Shorts carry original music and a voice-over, and the
+# long-form adds replays and slow-motion (but no commentary). The rules are the
+# same: only detected facts, no outcome claims.
+
+_FORMAT_LINES = {
+    "replay": "The whole match, cut down to every key moment and replayed.",
+    "top5": "The 5 biggest moments of the match, counted down.",
+    "speedrun": "The entire match in one fast-forwarded take.",
+}
+
+
+def edited_short_metadata(
+    analysis: dict[str, Any],
+    *,
+    fmt: str,
+    index: int,
+    avoid: set[str] | None = None,
+) -> VideoMetadata:
+    """Metadata for one edited Short. ``index`` should be unique within the batch
+    so the title rotation differs between the several Shorts of one match."""
+    player = _deck(analysis, "player")
+    opponent = _deck(analysis, "opponent")
+    overtime = _reached_overtime(analysis)
+    mine = _featured(analysis, player)
+    theirs = _featured(analysis, opponent, opponent_side=True)
+    mirror = bool(theirs and theirs[0] in mine)
+    subject = " + ".join(mine) if mine else "Clash Royale"
+    versus = " (Mirror Match)" if mirror else (f" vs {theirs[0]}" if theirs else "")
+    generated = f"{'OVERTIME: ' if overtime else ''}{subject}{versus} | Clash Royale #Shorts"
+    facts = build_facts(analysis, mine, theirs, mirror=mirror)
+    taken = avoid or set()
+    title = pick_title("short", facts, seed=index, fallback=generated, avoid=taken)
+    n = 2
+    while title in taken:  # every title in a batch must be unique, even the fallback
+        title = f"{generated.replace(' #Shorts', '')} ({n}) #Shorts"
+        n += 1
+
+    matchup = f" against {theirs[0]}" if theirs and not mirror else ""
+    lines = [
+        f"{subject} in a ranked Clash Royale ladder match{matchup}." if mine
+        else "A ranked Clash Royale ladder match.",
+        _FORMAT_LINES.get(fmt, "The key moments of the match."),
+    ]
+    if overtime:
+        lines += ["", "This one went to overtime."]
+    if player:
+        lines += ["", "MY DECK", ", ".join(player)]
+    if opponent:
+        lines += ["", "OPPONENT", ", ".join(opponent)]
+    lines += [
+        "",
+        "Edited gameplay with original music and voice-over.",
+        "",
+        "#Shorts #ClashRoyale #ClashRoyaleShorts",
+    ]
+    extra = ["clash royale shorts", "shorts", "clash royale highlights", "clash royale deck"]
+    if overtime:
+        extra.append("clash royale overtime")
+    return VideoMetadata(title=title, description="\n".join(lines),
+                         tags=_tags(player, extra, featured=mine + theirs))
+
+
+def youtube_chapters(chapters: list[tuple[float, str]], total: float) -> list[tuple[float, str]]:
+    """Make a chapter list YouTube accepts: first at 0:00, every chapter >= 10 s.
+
+    A short intro is folded into the chapter after it (which then starts at 0:00);
+    a short final chapter (e.g. a few-second recap) is folded into the one before.
+    """
+    out = sorted(chapters)
+    changed = True
+    while changed and len(out) > 1:
+        changed = False
+        for i, (start, name) in enumerate(out):
+            end = out[i + 1][0] if i + 1 < len(out) else total
+            if end - start >= 10:
+                continue
+            if i + 1 < len(out):  # merge forward: the next chapter takes this start
+                out[i + 1] = (start, out[i + 1][1])
+            out.pop(i)
+            changed = True
+            break
+    if out:
+        out[0] = (0.0, out[0][1])
+    return out
+
+
+def edited_longform_metadata(
+    analyses: list[dict[str, Any]],
+    chapters: list[tuple[float, str]],
+    total_seconds: float,
+) -> VideoMetadata:
+    """Metadata for the edited full-screen long-form (replays, no commentary)."""
+    count = len(analyses)
+    player = _deck(analyses[0], "player") if analyses else []
+    featured = _featured(analyses[0], player) if analyses else []
+    anchor = featured[0] if featured else None
+    generated = (f"{anchor} Ladder Session | {count} Matches | Clash Royale" if anchor
+                 else f"Clash Royale Ladder Session | {count} Matches")
+    facts = build_facts(analyses[0] if analyses else {}, [anchor] if anchor else [], [])
+    title = pick_title("long", facts, seed=datetime.now(IST).timetuple().tm_yday, fallback=generated)
+
+    deck_phrase = f"a {anchor} deck" if anchor else "one deck"
+    lines = [
+        f"{count} ranked Clash Royale matches with {deck_phrase}, edited with instant replays, "
+        "slow-motion and the key plays called out.",
+        "Original game audio and music, no commentary.",
+    ]
+    marks = youtube_chapters(chapters, total_seconds)
+    if len(marks) >= 3:  # YouTube needs at least three to build chapters
+        lines += ["", "CHAPTERS"] + [f"{_clock(s)} {name}" for s, name in marks]
+    if player:
+        lines += ["", "MY DECK", ", ".join(player)]
+    lines += ["", "#ClashRoyale #ClashRoyaleGameplay #MobileGaming"]
+    extra = ["clash royale matches", "clash royale no commentary", "clash royale deck",
+             "clash royale session", "clash royale highlights"]
+    return VideoMetadata(title=title, description="\n".join(lines),
+                         tags=_tags(player, extra, featured=[anchor] if anchor else []))
+
+
+def slot_after(slots: list[str], after: datetime, *, lead_minutes: int = 30) -> datetime:
+    """The first configured IST slot strictly after ``after`` (and at least
+    ``lead_minutes`` from now), so a queue spread over several days never puts two
+    videos on the same slot."""
+    now = datetime.now(IST)
+    floor = max(after.astimezone(IST), now + timedelta(minutes=lead_minutes))
+    day = floor.replace(hour=0, minute=0, second=0, microsecond=0)
+    for offset in range(0, 30):
+        for hhmm in sorted(slots):
+            hour, _, minute = hhmm.partition(":")
+            cand = day + timedelta(days=offset, hours=int(hour), minutes=int(minute or 0))
+            if cand > floor:
+                return cand
+    raise ValueError("no publish slot found in the next 30 days")

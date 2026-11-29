@@ -1,0 +1,644 @@
+{
+ "_doc": "On-screen text by trigger tag. {card} {deck} {n} {x} are filled from analyzer data; a template is only eligible when every placeholder is known. Honesty: nothing here asserts a winner, a rank, a win rate or anything the analyzer cannot see. Hook entries are [top, bottom] pairs.",
+ "hook_overtime": [
+  [
+   "SUDDEN DEATH",
+   "NEXT TOWER WINS"
+  ],
+  [
+   "OVERTIME",
+   "ONE TOWER DECIDES IT"
+  ],
+  [
+   "NO TIME LEFT",
+   "FIRST TOWER WINS"
+  ],
+  [
+   "IT WENT TO OVERTIME",
+   "WATCH HOW IT ENDS"
+  ],
+  [
+   "SUDDEN DEATH",
+   "WHO BREAKS FIRST?"
+  ],
+  [
+   "3 MINUTES WAS NOT ENOUGH",
+   "OVERTIME"
+  ],
+  [
+   "ALL TIED UP",
+   "NEXT TOWER WINS"
+  ],
+  [
+   "THIS WENT THE DISTANCE",
+   "OVERTIME"
+  ],
+  [
+   "{deck}",
+   "IN SUDDEN DEATH"
+  ],
+  [
+   "TIED AFTER 3 MINUTES",
+   "SUDDEN DEATH"
+  ],
+  [
+   "OVERTIME",
+   "EVERY CARD MATTERS NOW"
+  ],
+  [
+   "ONE MISTAKE",
+   "ENDS IT"
+  ]
+ ],
+ "hook_regular": [
+  [
+   "WATCH THIS {card}",
+   "UNTIL THE END"
+  ],
+  [
+   "{deck}",
+   "FULL MATCH, NO FLUFF"
+  ],
+  [
+   "ONE MATCH",
+   "UNDER A MINUTE"
+  ],
+  [
+   "THE WHOLE GAME",
+   "IN 40 SECONDS"
+  ],
+  [
+   "{deck}",
+   "HOW IT PLAYS"
+  ],
+  [
+   "KEEP WATCHING",
+   "IT GETS INTENSE"
+  ],
+  [
+   "{card} DECK",
+   "FULL GAME RECAP"
+  ],
+  [
+   "EVERY KEY MOMENT",
+   "ONE SHORT"
+  ],
+  [
+   "THIS {card} PUSH",
+   "WATCH THE END"
+  ],
+  [
+   "FULL MATCH",
+   "SPEEDRUN EDITION"
+  ]
+ ],
+ "rewind": [
+  "{n} MINUTES EARLIER...",
+  "LET'S RUN IT BACK",
+  "FROM THE START",
+  "REWIND...",
+  "HOW IT STARTED",
+  "BACK TO 3:00",
+  "RUN IT BACK",
+  "FROM THE TOP",
+  "REWIND",
+  "BACK TO THE START",
+  "FROM 3:00",
+  "LET'S GO BACK",
+  "THE BEGINNING",
+  "HOW IT BEGAN",
+  "START OF THE MATCH"
+ ],
+ "deck_title": [
+  "{deck}",
+  "{deck} GAMEPLAY",
+  "THE DECK",
+  "TODAY'S DECK",
+  "{deck} TODAY",
+  "THE LINEUP",
+  "{deck} LINEUP",
+  "THE {deck}",
+  "DECK CHECK",
+  "TODAY'S LINEUP",
+  "{deck} LOADOUT",
+  "MY 8 CARDS"
+ ],
+ "play_wincon": [
+  "{card}!",
+  "{card} GOES IN",
+  "SEND THE {card}",
+  "{card} PUSH",
+  "HERE COMES {card}",
+  "{card} TIME",
+  "{card} ON THE BRIDGE?",
+  "DEPLOY {card}",
+  "{card} INCOMING",
+  "{card} AGAIN",
+  "{card} ON THE WAY",
+  "{card} UNLEASHED",
+  "HERE'S THE {card}",
+  "{card} STRIKES",
+  "SEND IT: {card}",
+  "{card} ROLLING IN",
+  "{card} WALKS IN",
+  "THE {card} IS OUT",
+  "{card} PRESSURE",
+  "BIG {card} PUSH",
+  "{card} LANE",
+  "{card} AT THE BRIDGE",
+  "{card} GOES TOWER",
+  "{card} ON THE MOVE",
+  "WIN CONDITION: {card}",
+  "{card} DROPPED",
+  "ALL IN ON {card}",
+  "{card} CHARGE",
+  "LET THE {card} COOK",
+  "{card} SENT"
+ ],
+ "play_spell": [
+  "{card}!",
+  "{card} LANDS",
+  "BOOM",
+  "{card} OUT",
+  "{card} VALUE?",
+  "SPELL IT",
+  "{card} INCOMING",
+  "SEND {card}",
+  "NO HESITATION",
+  "{card} CAST",
+  "{card} TIME",
+  "{card} HITS",
+  "{card} DROPPED",
+  "CAST THE {card}",
+  "{card} THROWN",
+  "{card} RIGHT THERE",
+  "SPELL: {card}",
+  "{card} INBOUND",
+  "CLEAN {card}?",
+  "{card} SPLASH",
+  "{card} OVER THE RIVER",
+  "HERE COMES {card}",
+  "{card} INCOMING!",
+  "SNAP {card}"
+ ],
+ "play_unit": [
+  "{card}!",
+  "{card} IN",
+  "DROP THE {card}",
+  "{card} JOINS",
+  "{card} ON DUTY",
+  "ENTER {card}",
+  "{card} DEPLOYED",
+  "{card} STEPS IN",
+  "{card} ARRIVES",
+  "{card} HERE",
+  "{card} SUPPORT",
+  "{card} ON THE FIELD",
+  "{card} READY",
+  "{card} PLACED",
+  "{card} JUMPS IN",
+  "BACKUP: {card}",
+  "{card} WALKS ON",
+  "{card} TO THE RESCUE",
+  "ADD {card}",
+  "{card} IN POSITION",
+  "{card} CYCLE"
+ ],
+ "play_evo": [
+  "EVO {card}!",
+  "EVOLVED {card}",
+  "EVO CYCLE HIT",
+  "THE EVO IS HERE",
+  "EVO {card} IN",
+  "EVO {card} DEPLOYED",
+  "EVOLVED {card} IN",
+  "EVO TIME",
+  "EVO {card} ARRIVES",
+  "EVOLUTION: {card}",
+  "THE EVO {card}",
+  "EVO {card} STRIKES",
+  "EVOLVED AND READY",
+  "EVO CYCLE: {card}",
+  "POWERED UP {card}"
+ ],
+ "defense": [
+  "DEFEND!",
+  "HOLD THE LINE",
+  "DEFENSE TIME",
+  "THEY'RE COMING",
+  "UNDER PRESSURE",
+  "STOP THIS PUSH",
+  "HOLD!",
+  "NOT TODAY",
+  "BACKS TO THE WALL",
+  "INCOMING!",
+  "BLOCK IT",
+  "WALL UP",
+  "HOLD IT HERE",
+  "DEFENSIVE STAND",
+  "GUARD THE TOWER",
+  "BRACE FOR IT",
+  "SHUT IT DOWN",
+  "STOP THEM",
+  "DEFEND THE LANE",
+  "TOWER UNDER THREAT",
+  "INCOMING PUSH",
+  "STAND GROUND",
+  "COUNTER IT",
+  "READY THE DEFENSE",
+  "TOWER IN DANGER"
+ ],
+ "attack": [
+  "PUSH!",
+  "GO GO GO",
+  "PRESSURE",
+  "ON THE ATTACK",
+  "TOWER UNDER FIRE",
+  "ALL IN",
+  "KEEP PUSHING",
+  "HIT THE TOWER",
+  "FULL SEND",
+  "BREAK THROUGH",
+  "CHARGE!",
+  "GO FOR IT",
+  "TOWER TIME",
+  "PUSH THE LANE",
+  "SEND EVERYTHING",
+  "OVER THE BRIDGE",
+  "ATTACK!",
+  "MAX PRESSURE",
+  "BREACH IT",
+  "STORM THE TOWER",
+  "LANE PRESSURE",
+  "PUSH IT HARD",
+  "INTO THE TOWER",
+  "NO MERCY",
+  "FORWARD!"
+ ],
+ "fight": [
+  "CHAOS",
+  "WATCH THIS",
+  "BIG FIGHT",
+  "EVERYTHING AT ONCE",
+  "LOOK AT THIS",
+  "TOTAL MAYHEM",
+  "ELIXIR TRADE",
+  "BRAWL!",
+  "SO MUCH HAPPENING",
+  "WAIT FOR IT",
+  "CLASH!",
+  "MID-LANE BRAWL",
+  "WHAT A FIGHT",
+  "TOTAL CHAOS",
+  "HEAVY FIGHT",
+  "BIG TRADE",
+  "SCRAMBLE",
+  "EVERYONE'S HERE",
+  "BATTLE ZONE",
+  "MAYHEM",
+  "UNITS EVERYWHERE",
+  "FIGHT FOR THE BRIDGE",
+  "WHO WINS THIS?",
+  "HUGE CLASH",
+  "ALL OUT"
+ ],
+ "double": [
+  "DOUBLE ELIXIR",
+  "2X ELIXIR",
+  "1 MINUTE LEFT",
+  "ELIXIR x2",
+  "SPEED IT UP",
+  "DOUBLE ELIXIR TIME",
+  "ELIXIR SPEED UP",
+  "LAST MINUTE",
+  "2X MODE",
+  "FASTER ELIXIR",
+  "ONE MINUTE TO GO",
+  "ELIXIR DOUBLED"
+ ],
+ "final10": [
+  "10 SECONDS LEFT",
+  "FINAL SECONDS",
+  "COUNTDOWN",
+  "CLOCK'S RUNNING OUT",
+  "LAST 10",
+  "TEN SECONDS",
+  "10 TO GO",
+  "FINAL COUNTDOWN",
+  "LAST SECONDS",
+  "CLOCK'S ALMOST OUT",
+  "BEAT THE CLOCK",
+  "TIME'S NEARLY UP"
+ ],
+ "overtime": [
+  "OVERTIME",
+  "SUDDEN DEATH",
+  "EXTRA TIME",
+  "NEXT TOWER WINS",
+  "OVERTIME!",
+  "SUDDEN DEATH!",
+  "TIED UP",
+  "ONE TOWER WINS",
+  "BONUS TIME",
+  "IT'S OVERTIME",
+  "NO TIME LEFT"
+ ],
+ "opp_no_elixir": [
+  "OPPONENT: 0 ELIXIR",
+  "THEY'RE OUT OF ELIXIR",
+  "NO ELIXIR LEFT",
+  "EMPTY TANK",
+  "ELIXIR: ZERO",
+  "ZERO ELIXIR",
+  "OUT OF ELIXIR",
+  "NOTHING LEFT",
+  "TANK EMPTY",
+  "ELIXIR DRAINED",
+  "PUNISH THIS"
+ ],
+ "climax_overtime": [
+  "THIS IS IT",
+  "MOMENT OF TRUTH",
+  "NOW OR NEVER",
+  "HERE WE GO",
+  "ALL OR NOTHING",
+  "LAST PUSH?",
+  "HERE IT IS",
+  "FINAL MOMENT",
+  "THE DECIDER",
+  "WATCH THIS",
+  "ONE LAST PUSH",
+  "EVERYTHING ON THIS",
+  "THE MOMENT",
+  "IT ENDS HERE",
+  "THIS ONE MATTERS"
+ ],
+ "climax_regular": [
+  "FINAL PUSH",
+  "HERE WE GO",
+  "THE ENDING",
+  "WATCH THIS",
+  "LAST PLAY",
+  "AND NOW...",
+  "THE FINISH",
+  "LAST PUSH",
+  "ENDGAME",
+  "HERE IT COMES",
+  "FINAL ATTACK",
+  "THE CLOSER",
+  "LAST ACTION",
+  "AND THEN..."
+ ],
+ "result": [
+  "GG",
+  "GG WP",
+  "GG!",
+  "GG!!",
+  "GOOD GAME",
+  "GG, WELL PLAYED",
+  "THAT'S A WRAP",
+  "GGS"
+ ],
+ "ff": [
+  ">> {x}X",
+  "FAST FORWARD >>",
+  ">> {x}X SPEED",
+  "SKIP >>",
+  "SPEEDING UP >>",
+  ">> SPEEDING UP",
+  ">> FAST FORWARD",
+  ">> {x}X FAST",
+  ">> SKIPPING AHEAD",
+  ">> TIME SKIP"
+ ],
+ "hook_top5": [
+  [
+   "TOP {k} MOMENTS",
+   "WAIT FOR #1"
+  ],
+  [
+   "{k} MOMENTS",
+   "FROM ONE MATCH"
+  ],
+  [
+   "RANKING THIS MATCH",
+   "TOP {k}"
+  ],
+  [
+   "TOP {k} PLAYS",
+   "#1 IS THE ENDING"
+  ],
+  [
+   "THE BEST {k} MOMENTS",
+   "COUNTDOWN"
+  ],
+  [
+   "{deck}",
+   "TOP {k} MOMENTS"
+  ]
+ ],
+ "hook_speedrun": [
+  [
+   "THE WHOLE MATCH",
+   "IN {s} SECONDS"
+  ],
+  [
+   "FULL GAME",
+   "NO CUTS, {s} SECONDS"
+  ],
+  [
+   "ONE MATCH",
+   "SPED UP, NOTHING SKIPPED"
+  ],
+  [
+   "{deck}",
+   "FULL MATCH SPEEDRUN"
+  ],
+  [
+   "EVERY SECOND",
+   "IN {s} SECONDS"
+  ],
+  [
+   "3 MINUTES",
+   "IN {s} SECONDS"
+  ]
+ ],
+ "play_hero": [
+  "HERO {card}!",
+  "{card} - THE HERO",
+  "HERO TIME",
+  "HERO {card} IN",
+  "HERE COMES THE HERO",
+  "{card} POWERED UP",
+  "HERO {card} DEPLOYED",
+  "THE HERO ARRIVES",
+  "HERO {card} STEPS IN",
+  "HERO ON THE FIELD",
+  "HERO {card} READY",
+  "HERO MODE: {card}",
+  "CALL THE HERO",
+  "HERO POWER"
+ ],
+ "hook_overtime@grammar": {
+  "top": [
+   "SUDDEN DEATH",
+   "OVERTIME",
+   "NO TIME LEFT",
+   "IT WENT TO OVERTIME",
+   "ALL TIED UP",
+   "TIED AFTER 3 MINUTES",
+   "3 MINUTES WAS NOT ENOUGH",
+   "EXTRA TIME",
+   "DOWN TO THE WIRE",
+   "THIS WENT THE DISTANCE",
+   "ONE TOWER",
+   "NERVES OF STEEL",
+   "MAXIMUM PRESSURE",
+   "THE CLOCK RAN OUT",
+   "STILL TIED",
+   "{deck}",
+   "{deck} IN OVERTIME",
+   "OVERTIME CHAOS",
+   "LAST STAND",
+   "EVERY ELIXIR COUNTS",
+   "FINAL MINUTES",
+   "ONE MISTAKE",
+   "SUDDEN DEATH MODE",
+   "NO ROOM FOR ERROR",
+   "PRESSURE COOKER"
+  ],
+  "bottom": [
+   "NEXT TOWER WINS",
+   "ONE TOWER DECIDES IT",
+   "WATCH HOW IT ENDS",
+   "WHO BREAKS FIRST?",
+   "EVERY CARD MATTERS NOW",
+   "FIRST TOWER WINS",
+   "WAIT FOR THE ENDING",
+   "THIS GETS INTENSE",
+   "DON'T BLINK",
+   "WATCH TILL THE END",
+   "IT ALL COMES DOWN TO THIS",
+   "ONE PUSH DECIDES IT",
+   "NO SECOND CHANCES",
+   "FULL MATCH RECAP",
+   "EVERY KEY MOMENT",
+   "HERE'S HOW IT PLAYED OUT",
+   "STAY TILL THE END",
+   "WATCH EVERY MOVE",
+   "THE FINAL PUSH",
+   "PURE PRESSURE",
+   "ZERO MARGIN",
+   "IT'S ALL ON THE LINE",
+   "SEE HOW IT ENDS",
+   "THE LAST TOWER STANDING",
+   "EVERY SECOND COUNTS"
+  ]
+ },
+ "hook_regular@grammar": {
+  "top": [
+   "WATCH THIS {card}",
+   "{deck}",
+   "ONE MATCH",
+   "THE WHOLE GAME",
+   "FULL MATCH",
+   "EVERY KEY MOMENT",
+   "THIS {card} PUSH",
+   "{card} DECK",
+   "KEEP WATCHING",
+   "3 MINUTES",
+   "ONE GAME",
+   "THE FULL STORY",
+   "PLAY BY PLAY",
+   "MATCH RECAP",
+   "THIS DECK",
+   "{deck} IN ACTION",
+   "WATCH THE {card}",
+   "STEP BY STEP",
+   "{card} GAMEPLAY",
+   "ALL THE ACTION"
+  ],
+  "bottom": [
+   "UNTIL THE END",
+   "UNDER A MINUTE",
+   "IN 40 SECONDS",
+   "HOW IT PLAYS",
+   "FULL GAME RECAP",
+   "NO FLUFF",
+   "WATCH THE ENDING",
+   "IT GETS INTENSE",
+   "SPEEDRUN EDITION",
+   "ALL THE BIG PLAYS",
+   "BEST MOMENTS",
+   "START TO FINISH",
+   "THE HIGHLIGHTS",
+   "EVERY PUSH",
+   "STAY TILL THE END",
+   "FULL BREAKDOWN",
+   "WATCH CLOSELY",
+   "THE WHOLE STORY",
+   "NONSTOP ACTION",
+   "EVERY KEY MOMENT"
+  ]
+ },
+ "hook_top5@grammar": {
+  "top": [
+   "TOP {k} MOMENTS",
+   "{k} MOMENTS",
+   "RANKING THIS MATCH",
+   "TOP {k} PLAYS",
+   "THE BEST {k} MOMENTS",
+   "{deck}",
+   "{k} BIGGEST PLAYS",
+   "COUNTDOWN",
+   "TOP {k}",
+   "{k} HIGHLIGHTS",
+   "THIS MATCH'S TOP {k}",
+   "{k} BIG MOMENTS"
+  ],
+  "bottom": [
+   "WAIT FOR #1",
+   "#1 IS THE ENDING",
+   "FROM ONE MATCH",
+   "COUNTDOWN",
+   "TOP {k} MOMENTS",
+   "STAY FOR #1",
+   "NUMBER ONE IS THE FINISH",
+   "RANKED BY ACTION",
+   "BIGGEST LAST",
+   "#1 IS WORTH IT",
+   "ALL FROM ONE GAME",
+   "COUNTING DOWN"
+  ]
+ },
+ "hook_speedrun@grammar": {
+  "top": [
+   "THE WHOLE MATCH",
+   "FULL GAME",
+   "ONE MATCH",
+   "{deck}",
+   "EVERY SECOND",
+   "3 MINUTES",
+   "NO CUTS",
+   "THE ENTIRE GAME",
+   "START TO FINISH",
+   "FULL SPEED",
+   "EVERY PLAY",
+   "ALL OF IT"
+  ],
+  "bottom": [
+   "IN {s} SECONDS",
+   "NO CUTS, {s} SECONDS",
+   "SPED UP, NOTHING SKIPPED",
+   "FULL MATCH SPEEDRUN",
+   "NOTHING SKIPPED",
+   "SPED UP",
+   "IN ONE TAKE",
+   "NONSTOP",
+   "BLINK AND YOU'LL MISS IT",
+   "UNDER A MINUTE",
+   "SPEEDRUN EDITION",
+   "ONE CONTINUOUS TAKE"
+  ]
+ }
+}
