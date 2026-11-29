@@ -1912,6 +1912,121 @@ def _render_session_summary(result: SessionResult, saved_to: Path) -> None:
     console.print(f"[dim]Result  {saved_to}[/dim]")
 
 
+def _auto_motion(
+    recording: Path | None,
+    *,
+    profile: str | None,
+    per_game: int,
+    upload: bool,
+    privacy: str | None,
+    schedule: bool,
+    max_uploads: int,
+    cleanup: bool,
+    cleanup_raw: bool,
+) -> int:
+    """`auto` with the motion editor: make videos -> queue -> upload -> archive/cleanup."""
+    import logging as _logging
+
+    from backend.services.motion_publish import (
+        EditorError,
+        RunProgress,
+        build_queue,
+        cleanup_session,
+        open_queues,
+        queue_complete,
+        run_editor,
+        upload_pending,
+    )
+    from backend.services.session_pipeline import SessionPipeline
+    from backend.services.uploader import UploadAuthError
+
+    settings = get_settings()
+    settings.ensure_directories()
+    pipeline = SessionPipeline(settings)
+    # per-chunk upload logging would break the live progress line
+    _logging.getLogger("backend.services.uploader").setLevel(_logging.WARNING)
+
+    from_inbox = recording is None
+    recordings = [recording] if recording is not None else pipeline.pending()
+    waiting = open_queues(settings) if upload else []
+    if not recordings and not waiting:
+        console.print(
+            f"[yellow]Nothing to do.[/yellow] Drop a recording in {settings.incoming_dir} "
+            "and run this again."
+        )
+        return ExitCode.SUCCESS
+
+    phases = {f"make{i}": 1.0 for i in range(len(recordings))}
+    if upload:
+        phases["upload"] = 0.15 * max(1, len(recordings))
+    prog = RunProgress(phases)
+    if recordings:
+        prog.note(f"{len(recordings)} recording(s): {per_game} Shorts per match + 1 long-form each"
+                  + (", then upload" if upload else ""))
+    if waiting:
+        prog.note(f"{len(waiting)} earlier session(s) still have videos waiting to upload")
+
+    code = ExitCode.SUCCESS
+    touched: list[Path] = []
+    for i, rec in enumerate(recordings):
+        tag = f"[{i + 1}/{len(recordings)}] " if len(recordings) > 1 else ""
+        prog.note(f"{tag}{rec.name}")
+        try:
+            sdir = run_editor(
+                settings, rec, profile=profile or "iphone_16_pro_max", per_game=per_game,
+                on_progress=lambda f, m, k=f"make{i}": prog.update(k, f, tag + m),
+                log=prog.note,
+            )
+        except EditorError as exc:
+            prog.note(f"FAILED: {exc}")
+            code = ExitCode.SESSION_ERROR
+            continue
+        archived = pipeline.archive(rec) if from_inbox else None
+        if archived:
+            prog.note(f"archived the recording -> {archived}")
+        queue = build_queue(sdir, archived or rec)
+        pending = sum(1 for it in queue["items"] if it["status"] == "pending")
+        shorts = sum(1 for it in queue["items"] if it["kind"] == "short")
+        prog.note(f"ready: {shorts} Shorts + long-form in {sdir}  ({pending} to upload)")
+        touched.append(sdir)
+
+    if upload:
+        targets = open_queues(settings)
+        if targets:
+            try:
+                summary = upload_pending(
+                    settings, targets, privacy=privacy, schedule=schedule, max_uploads=max_uploads,
+                    on_progress=lambda f, m: prog.update("upload", f, m), log=prog.note,
+                )
+            except UploadAuthError as exc:
+                prog.note(f"UPLOAD FAILED (credentials): {exc}")
+                prog.done()
+                return ExitCode.UPLOAD_AUTH_ERROR
+            prog.note(f"uploaded {len(summary.uploaded)} video(s)"
+                      + (f", {summary.remaining} still queued for the next run" if summary.remaining else "")
+                      + (" (daily YouTube quota reached)" if summary.stopped_for_quota else ""))
+            if summary.failed:
+                code = code or ExitCode.UPLOAD_ERROR
+            touched = list(dict.fromkeys(touched + targets))
+        prog.update("upload", 1.0, "uploads done")
+
+    if cleanup:
+        for sdir in touched:
+            if not queue_complete(sdir):
+                prog.note(f"cleanup skipped for {sdir.name}: not every video is on YouTube yet")
+                continue
+            try:
+                count, freed = cleanup_session(settings, sdir, raw=cleanup_raw)
+            except EditorError as exc:
+                prog.note(f"cleanup skipped: {exc}")
+                continue
+            prog.note(f"cleaned up {sdir.name}: {count} item(s), {freed / 1024**3:.2f} GB freed")
+
+    prog.update("upload" if upload else f"make{len(recordings) - 1}", 1.0, "all done")
+    prog.done()
+    return int(code)
+
+
 @app.command()
 def auto(
     recording: Path | None = typer.Argument(
@@ -1948,9 +2063,35 @@ def auto(
         False, "--cleanup-raw",
         help="Also delete the original recording. IRREVERSIBLE; implies --cleanup.",
     ),
+    editor: str = typer.Option(
+        "motion", "--editor",
+        help="motion = edited template Shorts + full-screen long-form (default); "
+             "basic = the old raw cut-and-merge.",
+    ),
+    shorts_per_game: int = typer.Option(
+        3, "--shorts-per-game", help="[motion] Shorts per match, each from a different random template."
+    ),
+    max_uploads: int = typer.Option(
+        6, "--max-uploads",
+        help="[motion] Uploads per run. ~6 fit YouTube's default 10,000-unit daily quota; "
+             "the rest stay queued and go up on the next run.",
+    ),
 ) -> None:
-    """Recording -> per-match clips + merged video + one short per match (Phase 3.3)."""
+    """Recording -> edited Shorts (3 per match) + long-form -> YouTube, with a live percentage.
+
+    With --editor basic: per-match clips + merged video + one raw short per match (Phase 3.3).
+    """
     configure_logging()
+    if editor == "motion":
+        code = _auto_motion(
+            recording, profile=profile, per_game=shorts_per_game, upload=upload, privacy=privacy,
+            schedule=schedule, max_uploads=max_uploads, cleanup=cleanup or cleanup_raw,
+            cleanup_raw=cleanup_raw,
+        )
+        raise typer.Exit(code=code)
+    if editor != "basic":
+        console.print(f"[bold red]Unknown --editor {editor!r}[/bold red] (use motion or basic)")
+        raise typer.Exit(code=ExitCode.VALIDATION_ERROR)
 
     from backend.services.session_pipeline import (
         SessionError,

@@ -167,7 +167,7 @@ def sfx(name: str, output: Path = typer.Option(Path("motion/cache/sfx_preview.wa
 
 @app.command()
 def session(recording: Optional[Path] = typer.Argument(None, help="Recording with 3-4 matches (default: newest in gameplay/incoming)."),
-            shorts_per_game: int = typer.Option(2, help="Shorts per match, each from a different random template."),
+            shorts_per_game: int = typer.Option(3, help="Shorts per match, each from a different random template."),
             longform: bool = typer.Option(True, help="Also build the long-form session video."),
             plan_only: bool = typer.Option(False, help="Plan every edit (incl. voice) but render nothing."),
             profile: str = typer.Option("iphone_16_pro_max", help="Analyzer calibration profile."),

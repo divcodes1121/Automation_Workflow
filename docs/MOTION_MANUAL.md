@@ -15,15 +15,33 @@ cd "C:\Users\singh\OneDrive\Desktop\CR AI Workflow"
 
 1. Record your session: one screen recording containing 3–4 matches (replays or live, iPhone 16 Pro Max layout).
 2. Drop the file into `gameplay\incoming\`.
-3. Run:
+3. Run this to edit everything **and upload to YouTube**:
+
+```
+.venv\Scripts\python.exe -m backend.main auto --profile iphone_16_pro_max --upload
+```
+
+That's it. It makes 3 Shorts per match and the long-form, then uploads them privately. The recording is moved to `gameplay\archive\`. A live line shows the overall percentage, the current step and the time left:
+
+```
+[###########-------------]  45.2%  game 2/3 short 2/3 [Neon Arcade - Top5 2]: rendering  | 1h12m elapsed, ~1h28m left
+```
+
+**Uploads and the daily quota.** YouTube allows about 6 uploads a day, and a 3-match session makes 10 videos. The long-form goes first, then the Shorts round-robin across matches. Whatever doesn't fit stays queued in `edited\sessions\<name>\publish.json`. The next `auto --upload` sends those first, even if `gameplay\incoming\` is empty. Each video's title, description and YouTube link are recorded in that file.
+
+| Flag | Effect |
+|---|---|
+| (no `--upload`) | Make the videos only; they wait in the queue for a later `auto --upload` |
+| `--shorts-per-game N` | Shorts per match (default 3) |
+| `--max-uploads N` | Uploads per run (default 6, which fits the daily quota) |
+| `--schedule` | Publish at the IST slots in `.env` (otherwise videos stay private) |
+| `--cleanup` / `--cleanup-raw` | Delete the session's videos (and the recording) once **every** video is uploaded |
+| `--editor basic` | The old raw cut-and-merge instead |
+
+**To make the videos without uploading**, run the editor directly (same live percentage). With no file named, it takes the newest recording in `gameplay\incoming\`:
 
 ```
 .venv\Scripts\python.exe -m motion.main session
-```
-
-That's it. With no file named, it takes the newest recording in `gameplay\incoming\`. You can also name one directly:
-
-```
 .venv\Scripts\python.exe -m motion.main session "D:\recordings\today.mp4"
 ```
 
@@ -32,12 +50,12 @@ That's it. With no file named, it takes the newest recording in `gameplay\incomi
 | Output | What it is |
 |---|---|
 | `matches\*.mp4` | Each match cut out of the recording, from the loading screen to the result screen |
-| `shorts\game01_<template>.mp4` … | 2 Shorts per match, each made from a different **random template** (4 matches = 8 Shorts) |
+| `shorts\game01_<template>.mp4` … | 3 Shorts per match, each made from a different **random template** (4 matches = 12 Shorts) |
 | `<name>.longform.mp4` | The long-form video of the whole session |
 | `<name>.longform.chapters.txt` | YouTube chapter timestamps, ready to paste into the description |
 | `session.json` | Everything produced, the recipe used for each Short, and a suggested title for each |
 
-**How long it takes** on this laptop: roughly 2–3 hours for 4 matches. That breaks down as splitting ~6 min, analysis ~2 min per match, each Short 3–11 min, and the long-form ~45–60 min. It's meant to run unattended (overnight or scheduled).
+**How long it takes** on this laptop: about 2.5–4 hours for 3 matches. That breaks down as splitting ~6 min, analysis ~2 min per match, each Short 3–11 min, and the long-form ~45–170 min depending on free RAM. Close Chrome to make it about 3× faster. It's meant to run unattended (overnight or scheduled).
 
 **It resumes.** If it stops (power cut, laptop closed), run the same command again. Finished matches, analyses, Shorts and long-form chunks are kept and skipped.
 
@@ -45,7 +63,7 @@ That's it. With no file named, it takes the newest recording in `gameplay\incomi
 
 | Option | Default | Effect |
 |---|---|---|
-| `--shorts-per-game N` | 2 | Shorts per match, each from a different random template |
+| `--shorts-per-game N` | 3 | Shorts per match, each from a different random template |
 | `--no-longform` | off | Skip the long-form video |
 | `--plan-only` | off | Decide every edit (and record the voice lines) but render nothing. Fast check. |
 | `--voice` | `chatterbox-turbo` | `chatterbox-turbo` (expressive, fast), `chatterbox` (most dramatic, slow), or `none` |

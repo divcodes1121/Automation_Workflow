@@ -389,13 +389,16 @@ class LongformDirector:
 
     # -- render + join ----------------------------------------------------------- #
 
-    def render(self, chunks: list[Chunk], work_dir: Path, dest: Path, log=print) -> dict:
+    def render(self, chunks: list[Chunk], work_dir: Path, dest: Path, log=print, on_fraction=None) -> dict:
+        """`on_fraction(0..1)` reports progress across all chunks, weighted by duration."""
         import hashlib
 
         from motion.compositor import Compositor
 
         comp = Compositor(self.s)
         parts, chapters, acc = [], [], 0.0
+        total = sum(c.edl.duration for c in chunks) or 1.0
+        before = 0.0  # seconds of the video already rendered or reused
         for c in chunks:
             out = work_dir / f"{c.name}.mp4"
             edl_file = work_dir / f"{c.name}.edl.json"
@@ -403,8 +406,14 @@ class LongformDirector:
             kf = out.with_name(out.name + ".key")
             if not (out.is_file() and kf.is_file() and kf.read_text(encoding="utf-8").strip() == key):
                 log(f"  rendering {c.name} ({c.edl.duration:.1f}s)")  # new or changed chunk
-                comp.render(c.edl, Path(c.edl.source), out)
+                done_before = before
+                comp.render(c.edl, Path(c.edl.source), out,
+                            on_fraction=(lambda f: on_fraction((done_before + f * c.edl.duration) / total))
+                            if on_fraction else None)
                 kf.write_text(key, encoding="utf-8")
+            before += c.edl.duration
+            if on_fraction:
+                on_fraction(before / total)
             parts.append(out)
             if c.chapter:
                 chapters.append((acc, c.chapter))

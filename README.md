@@ -1,41 +1,55 @@
 # CR AI Workflow
 
-Turns raw Clash Royale screen recordings into edited, publishable video — automatically.
+Turns raw Clash Royale screen recordings into edited, published YouTube videos, automatically.
 
 Record a session on your phone, drop the file in a folder, run one command. The
-system finds each match inside the recording, cuts it out, merges the matches
-into one clean gameplay video, and produces a Shorts-length highlight per match
-with the original game audio.
+system finds each match in the recording and makes **3 edited Shorts per match**
+plus **one full-screen long-form video**, each from a random template. It then
+uploads them to YouTube and shows the completion percentage as it goes.
 
 ---
 
 ## Quick start
 
 ```bash
-# 1. Drop your recording here
+# 1. Drop your recording (3-4 matches) here
 gameplay/incoming/
 
-# 2. Run
-python -m backend.main auto --profile iphone_16_pro_max
+# 2. Run: edit everything, then upload
+.venv\Scripts\python.exe -m backend.main auto --profile iphone_16_pro_max --upload
 ```
 
-That's it. Everything below is produced for you:
+While it runs you see one live line:
+
+```
+[###########-------------]  45.2%  game 2/3 short 2/3 [Neon Arcade - Top5 2]: rendering  | 1h12m elapsed, ~1h28m left
+```
 
 | Output | Where |
 |---|---|
-| One clip per match (loading screen → crowns) | `gameplay/raw/<name>_game_NN.mp4` |
-| All matches back to back, no menus | `gameplay/raw/<name>_merged.mp4` |
-| One highlight short per match | `edited/<name>_game_NN.short.mp4` |
-| What ran, and what it produced | `edited/<name>.session_result.json` |
+| 3 edited Shorts per match, each from a different random template | `edited/sessions/<name>/shorts/` |
+| Full-screen long-form of every match + YouTube chapters | `edited/sessions/<name>/<name>.longform.mp4` |
+| The upload queue: every title, description and YouTube link | `edited/sessions/<name>/publish.json` |
+
+**Common flags:**
+- Leave out `--upload` to only make the videos. They stay queued, and the next `auto --upload` sends them.
+- `--shorts-per-game 2` changes how many Shorts each match gets.
+- `--schedule` publishes at the IST slots instead of staying private.
+- `--cleanup-raw` deletes the footage once everything is uploaded.
+- `--editor basic` brings back the old raw cut-and-merge (one plain Short per match plus a merged video).
+
+**Quota.** YouTube's default quota allows about 6 uploads a day, and a 3-match
+session makes 10 videos (9 Shorts + 1 long-form). `auto` uploads the long-form
+first, then Shorts round-robin across matches. It stops cleanly at the quota (or
+at `--max-uploads`, default 6) and uploads the rest first on the next run. A
+video is never uploaded twice, and footage is never deleted before every video
+of its session is up.
 
 To process one specific file instead of the whole inbox:
 
 ```bash
-python -m backend.main auto path/to/recording.mp4 --profile iphone_16_pro_max
+.venv\Scripts\python.exe -m backend.main auto path/to/recording.mp4 --profile iphone_16_pro_max --upload
 ```
-
-Useful flags: `--no-shorts` (split and merge only), `--no-merge`,
-`--card rocket` (anchor every short on a specific card).
 
 > **`--profile` matters.** It tells the analyzer where the match clock, hand
 > cards and elixir bars sit on screen, which depends on your capture device and
@@ -46,9 +60,9 @@ Useful flags: `--no-shorts` (split and merge only), `--no-merge`,
 
 ## Edited videos: Shorts + long-form (`motion/`)
 
-`motion/` is a separate editor that produces fully edited videos instead of plain
-cut-and-merge clips. Give it one recording with 3–4 matches and it makes **2 Shorts
-per match** and **one long-form video** of the whole session:
+`motion/` is the editor `auto` uses. It produces fully edited videos instead of
+plain cut-and-merge clips. To make the videos without uploading, you can also run
+it directly; it shows the same live percentage:
 
 ```bash
 .venv/Scripts/python.exe -m motion.main session gameplay/incoming/recording.mp4
@@ -56,7 +70,7 @@ per match** and **one long-form video** of the whole session:
 
 | Output | Where |
 |---|---|
-| 2 edited Shorts per match, each from a random template | `edited/sessions/<name>/shorts/` |
+| 3 edited Shorts per match, each from a random template | `edited/sessions/<name>/shorts/` |
 | Full-screen long-form of every match + YouTube chapters | `edited/sessions/<name>/<name>.longform.mp4`, `.chapters.txt` |
 | What was made, with which template | `edited/sessions/<name>/session.json` |
 
@@ -94,12 +108,20 @@ theme adds 36 templates. See `motion/library/user/README.md`.
 
 ## Publishing to YouTube
 
-One command produces and publishes a day's batch: **1 long-form video + 1 short
-per match**.
+One command produces and publishes a session: **1 long-form video + 3 Shorts
+per match** (see *Quick start* for the upload queue and quota).
 
 ```bash
-python -m backend.main auto --profile iphone_16_pro_max --upload
+.venv\Scripts\python.exe -m backend.main auto --profile iphone_16_pro_max --upload
 ```
+
+Titles come from the curated title library and are filled only with detected
+facts. Descriptions say what the video really is: edited with music and
+voice-over for the Shorts; replays and slow-motion, no commentary for the
+long-form. Each Short's description names its format, and the long-form carries
+chapters (an intro or recap under 10 s is folded into its neighbour, as YouTube
+requires). The sections below describe the shared upload machinery; the
+`--editor basic` path still uses `session_result.json`.
 
 Uploads land **private and stay private** -- nothing is auto-published. You
 make videos public yourself in YouTube Studio. Add `--schedule` to hand that
@@ -142,8 +164,9 @@ The first upload opens a browser once for consent; the token then caches to
 Two limits worth knowing:
 
 - **Quota.** `videos.insert` costs ~1600 units against a default 10,000/day.
-  4 uploads/day (1 long + 3 shorts) is ~6,400 — comfortable. Much beyond that
-  needs a quota increase request.
+  So about 6 uploads fit in a day. A 3-match session is 10 videos, so `auto`
+  uploads 6 (`--max-uploads`) and queues the rest for the next run. To upload
+  everything at once, request a quota increase.
 - **Unverified apps.** A fresh Google Cloud project can upload, but videos stay
   locked to private until the OAuth app passes verification. Plan on reviewing
   and flipping visibility by hand at first.
@@ -244,9 +267,10 @@ failure. Recordings processed **from the inbox** are moved to
 `gameplay/archive/` afterwards, so the next day's run cannot republish the same
 session. A recording named explicitly on the command line is left where it is.
 
-The daily job only has work if a recording is waiting — drop one session
-(3 matches) into `gameplay/incoming/` and it yields exactly that day's
-1 long + 3 shorts.
+The daily job always uploads videos still queued from earlier runs first. After
+that it only has work if a recording is waiting: drop one session (3 matches)
+into `gameplay/incoming/` and it yields 1 long-form + 9 Shorts, spread over
+about two days of uploads.
 
 ---
 

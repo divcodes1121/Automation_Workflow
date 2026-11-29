@@ -353,7 +353,8 @@ class Compositor:
         return out
 
     def render(self, edl: EditDecisionList, video: Path, dest: Path, *, draft: bool = False,
-               progress=None) -> dict:
+               progress=None, on_fraction=None) -> dict:
+        """`progress(i, n)` after each shot; `on_fraction(0..1)` about every second of output."""
         t0 = time.perf_counter()
         info = probe(video, self.s)
         fps = 30 if draft else edl.fps
@@ -400,6 +401,8 @@ class Compositor:
                     overlays.draw(out, edl.overlays, g + tau, total, src_t=st)
                     enc.write(out)
                     frames += 1
+                    if on_fraction and frames % fps == 0:
+                        on_fraction(min(1.0, frames / max(1.0, total * fps)))
                 src.close()
                 prev_last = last if n else prev_last
                 g += n / fps

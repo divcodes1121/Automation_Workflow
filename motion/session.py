@@ -2,6 +2,8 @@
 
     python -m motion.main session [recording.mp4] [--shorts-per-game 3] [--no-longform] [--plan-only]
 
+Shows an overall completion percentage while it runs (motion/progress.py).
+
 Steps (each RESUMABLE - finished outputs are kept and skipped on a re-run):
   1. split     analyzer CLI -> one clip per match            edited/sessions/<stem>/matches/
   2. analyze   analyzer CLI -> gameplay_analysis.json per match  gameplay/analysis/
@@ -86,35 +88,55 @@ class Session:
         if proc.returncode != 0:
             raise RuntimeError(f"analyzer {args[0]} failed ({proc.returncode}): {proc.stdout[-600:]}{proc.stderr[-600:]}")
 
-    def run(self, recording: Path, *, per_game: int = 2, longform: bool = True, plan_only: bool = False,
-            voice: str = "chatterbox-turbo") -> SessionManifest:
+    def run(self, recording: Path, *, per_game: int = 3, longform: bool = True, plan_only: bool = False,
+            voice: str = "chatterbox-turbo", progress=None) -> SessionManifest:
+        from motion.progress import Progress
+
+        pr = progress or Progress()
+        self.log = pr.note
         recording = recording.resolve()
         sdir = self.s.output_dir / "sessions" / recording.stem
         mdir = sdir / "matches"
         man = SessionManifest(str(recording), str(sdir))
         t0 = time.time()
 
+        def plan_steps(n: int) -> None:
+            """Rough seconds of work per step (measured on this laptop with RAM free)."""
+            w = {"split": 150.0}
+            for i in range(n):
+                w[f"analyze{i}"] = 200.0
+            for j in range(n * per_game):
+                w[f"short{j}:plan"] = 120.0
+                w[f"short{j}:render"] = 0.0 if plan_only else 500.0
+            if longform:
+                w["long:plan"] = 100.0
+                w["long:render"] = 0.0 if plan_only else 1000.0 * n
+                w["long:join"] = 0.0 if plan_only else 60.0
+            pr.set_steps(w)
+
         # 1. split
         clips = sorted(mdir.glob("*.mp4"))
+        plan_steps(len(clips) or 3)
         if not clips:
-            self.log(f"[1/4] splitting {recording.name} ...")
+            pr.update("split", 0.0, f"splitting {recording.name} into matches")
             mdir.mkdir(parents=True, exist_ok=True)
             self._analyzer("split", str(recording), "--profile", self.profile, "-o", str(mdir))
             clips = sorted(mdir.glob("*.mp4"))
         if not clips:
             raise RuntimeError("no matches found in the recording")
-        self.log(f"[1/4] {len(clips)} match(es)")
+        plan_steps(len(clips))
+        pr.update("split", 1.0, f"{len(clips)} match(es) found")
 
         # 2. analyze
         analyses = []
-        for c in clips:
+        for i, c in enumerate(clips):
             ap = ROOT / "gameplay" / "analysis" / f"{c.stem}.gameplay_analysis.json"
             if not ap.is_file():
-                self.log(f"[2/4] analyzing {c.name} ...")
+                pr.update(f"analyze{i}", 0.0, f"analyzing match {i + 1}/{len(clips)} (cards, clock, elixir)")
                 self._analyzer("analyze", str(c), "--profile", self.profile, "--sample-fps", "1.0")
             analyses.append(ap)
             man.matches.append({"clip": str(c), "analysis": str(ap)})
-        self.log(f"[2/4] analysis ready for {len(analyses)} match(es)")
+            pr.update(f"analyze{i}", 1.0)
 
         # 3. shorts
         from motion.compositor import Compositor
@@ -126,9 +148,10 @@ class Session:
 
         jobs = [(g + 1, tpl) for g, picks in enumerate(choose_shorts(recording.stem, len(clips), per_game))
                 for tpl in picks]
-        for game, tpl in jobs:
+        for j, (game, tpl) in enumerate(jobs):
             clip, ap = clips[game - 1], analyses[game - 1]
             name = f"game{game:02d}_{tpl['id'].replace('.', '_')}"
+            label = f"game {game}/{len(clips)} short {j % per_game + 1}/{per_game} [{tpl['name']}]"
             out = sdir / "shorts" / f"{name}.mp4"
             edl_path = out.with_suffix(".edl.json")
             entry = {"game": game, "template": tpl["id"], "template_name": tpl["name"], "format": tpl["format"],
@@ -137,8 +160,9 @@ class Session:
                 # plan again whenever the analysis, template or voice changed (not just when missing)
                 plan_key = content_key(ap, clip.name, tpl["id"], voice, "plan-v8")
                 if stale(edl_path, plan_key):
-                    self.log(f"[3/4] planning {name}  [{tpl['name']}] ...")
-                    edl = director.direct(json.loads(ap.read_text(encoding="utf-8")), clip, voice=voice,
+                    pr.update(f"short{j}:plan", 0.0, f"{label}: planning + narrator voice")
+                    edl = director.direct(json.loads(ap.read_text(encoding="utf-8")), clip,
+                                          voice=None if voice == "none" else voice,
                                           shared_hooks=hooks_used, template=tpl)
                     if voice != "none" and any("voice disabled" in n for n in edl.notes):
                         # never ship a short without its narrator: fail it so the next run retries
@@ -146,19 +170,24 @@ class Session:
                             n for n in edl.notes if "voice disabled" in n)[:200] + ") - will retry next run")
                     edl.save(edl_path)
                     mark(edl_path, plan_key)
+                pr.update(f"short{j}:plan", 1.0)
                 render_key = content_key(edl_path)
                 if not plan_only and stale(out, render_key):
                     from motion.timeline import EditDecisionList
 
-                    self.log(f"[3/4] rendering {name} ...")
+                    pr.update(f"short{j}:render", 0.0, f"{label}: rendering")
                     edl = EditDecisionList.load(edl_path)
-                    comp.render(edl, Path(edl.source), out)
+                    comp.render(edl, Path(edl.source), out,
+                                on_fraction=lambda f, k=f"short{j}:render": pr.update(k, f))
                     mark(out, render_key)
+                pr.update(f"short{j}:render", 1.0)
                 entry["title"] = suggest_title(edl_path)
                 entry["status"] = "planned" if plan_only else "done"
             except Exception as exc:  # one failed short must not sink the batch
                 entry["status"] = f"failed: {exc}"
                 self.log(f"      !! {name}: {exc}")
+                pr.update(f"short{j}:plan", 1.0)
+                pr.update(f"short{j}:render", 1.0)
             man.shorts.append(entry)
             self._save(man, sdir)
 
@@ -169,21 +198,25 @@ class Session:
             lf = LongformDirector(self.s)
             work = sdir / "longform_work"
             dest = sdir / f"{recording.stem}.longform.mp4"
-            self.log("[4/4] planning long-form ...")
             lf_tpl = choose_longform(recording.stem)
-            self.log(f"[4/4] long-form template: {lf_tpl['name']}")
-            chunks = lf.plan([MatchInput(c, a) for c, a in zip(clips, analyses)], work, voice=None,  # no narrator in the long-form
-                             template=lf_tpl,
-                             session_name=recording.stem)
+            pr.update("long:plan", 0.0, f"long-form: planning [{lf_tpl['name']}]")
+            chunks = lf.plan([MatchInput(c, a) for c, a in zip(clips, analyses)], work,
+                             voice=None,  # no narrator in the long-form
+                             template=lf_tpl, session_name=recording.stem)
+            pr.update("long:plan", 1.0)
             if plan_only:
                 man.longform = {"status": "planned", "chunks": [c.name for c in chunks],
                                 "duration": round(sum(c.edl.duration for c in chunks), 1)}
             else:
-                self.log("[4/4] long-form (chunked; unchanged chunks are reused) ...")
-                man.longform = {**lf.render(chunks, work, dest, log=self.log), "status": "done"}
+                pr.update("long:render", 0.0, "long-form: rendering (unchanged parts are reused)")
+                res = lf.render(chunks, work, dest, log=lambda m: None,
+                                on_fraction=lambda f: pr.update("long:render", f))
+                pr.update("long:join", 1.0, "long-form: joined + loudness checked")
+                man.longform = {**res, "template": lf_tpl["id"], "template_name": lf_tpl["name"],
+                                "chapters_file": str(dest.with_suffix(".chapters.txt")), "status": "done"}
         man.finished_at = time.time()
         self._save(man, sdir)
-        self.log(f"done in {(time.time() - t0) / 60:.1f} min -> {sdir}")
+        pr.finish(f"videos ready in {(time.time() - t0) / 60:.0f} min -> {sdir}")
         return man
 
     @staticmethod
