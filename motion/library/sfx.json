@@ -1,21 +1,199 @@
 {
-  "_doc": "Sound palette by role. 'synth' entries are motion/sfx.py generators with parameter variants; 'files' entries are globs under assets/ (Kenney CC0 packs, synced by asset_manager). The picker rotates variants per video so repeated roles never sound identical.",
-  "roles": {
-    "whoosh": {"synth": [["whoosh", {"dur": 0.3, "seed": 1}], ["whoosh", {"dur": 0.38, "seed": 2}],
-                         ["whoosh", {"dur": 0.45, "seed": 3}], ["whoosh", {"dur": 0.34, "seed": 4}],
-                         ["whoosh", {"dur": 0.5, "seed": 5}], ["whoosh", {"dur": 0.28, "seed": 6}]]},
-    "impact": {"synth": [["boom", {"seed": 3}], ["boom", {"seed": 7}], ["boom", {"seed": 11}]],
-               "files": ["audio/explosion/kenney_sci-fi-sounds_explosioncrunch_*.ogg",
-                         "audio/impacts/kenney_impact-sounds_impactmetal_heavy_*.ogg",
-                         "audio/impacts/kenney_impact-sounds_impactbell_heavy_*.ogg"]},
-    "pop":    {"synth": [["pop", {"pitch": 520}], ["pop", {"pitch": 620}], ["pop", {"pitch": 740}],
-                         ["pop", {"pitch": 880}], ["pop", {"pitch": 460}]],
-               "files": ["audio/ui/kenney_interface-sounds_click_*.ogg", "audio/ui/kenney_interface-sounds_drop_*.ogg", "audio/ui/kenney_digital-audio_pepsound*.ogg"]},
-    "tick":   {"synth": [["tick", {}]], "files": ["audio/ui/kenney_interface-sounds_glitch_*.ogg", "audio/ui/kenney_interface-sounds_bong_*.ogg"]},
-    "rewind": {"synth": [["rewind", {"dur": 0.35, "seed": 4}], ["rewind", {"dur": 0.6, "seed": 8}],
-                         ["rewind", {"dur": 0.75, "seed": 9}]]},
-    "riser":  {"synth": [["riser", {"dur": 1.2, "seed": 2}], ["riser", {"dur": 1.4, "seed": 5}],
-                         ["riser", {"dur": 1.8, "seed": 7}]]},
-    "laser":  {"files": ["audio/explosion/kenney_sci-fi-sounds_laser*.ogg", "audio/ui/kenney_digital-audio_laser*.ogg"]}
+ "_doc": "Sound palette by role. 'synth' entries are motion/sfx.py generators with parameter variants; 'files' entries are globs under assets/ (Kenney CC0 packs, synced by asset_manager). The picker rotates variants per video so repeated roles never sound identical. Role 'align' (files only): 'attack' = the file's transient lands ON the cue time; 'peak' = its loudest moment does (a whoosh peaks on the cut). CC0 files in assets/audio/cc0 are non-tonal on purpose: tonal stingers would clash with the synthesized score's key.",
+ "roles": {
+  "whoosh": {
+   "synth": [
+    [
+     "whoosh",
+     {
+      "dur": 0.3,
+      "seed": 1
+     }
+    ],
+    [
+     "whoosh",
+     {
+      "dur": 0.38,
+      "seed": 2
+     }
+    ],
+    [
+     "whoosh",
+     {
+      "dur": 0.45,
+      "seed": 3
+     }
+    ],
+    [
+     "whoosh",
+     {
+      "dur": 0.34,
+      "seed": 4
+     }
+    ],
+    [
+     "whoosh",
+     {
+      "dur": 0.5,
+      "seed": 5
+     }
+    ],
+    [
+     "whoosh",
+     {
+      "dur": 0.28,
+      "seed": 6
+     }
+    ]
+   ],
+   "files": [
+    "audio/cc0/whoosh/*.wav"
+   ],
+   "align": "peak"
+  },
+  "impact": {
+   "synth": [
+    [
+     "boom",
+     {
+      "seed": 3
+     }
+    ],
+    [
+     "boom",
+     {
+      "seed": 7
+     }
+    ],
+    [
+     "boom",
+     {
+      "seed": 11
+     }
+    ]
+   ],
+   "files": [
+    "audio/explosion/kenney_sci-fi-sounds_explosioncrunch_*.ogg",
+    "audio/impacts/kenney_impact-sounds_impactmetal_heavy_*.ogg",
+    "audio/impacts/kenney_impact-sounds_impactbell_heavy_*.ogg",
+    "audio/cc0/impact/*.wav"
+   ],
+   "align": "attack"
+  },
+  "pop": {
+   "synth": [
+    [
+     "pop",
+     {
+      "pitch": 520
+     }
+    ],
+    [
+     "pop",
+     {
+      "pitch": 620
+     }
+    ],
+    [
+     "pop",
+     {
+      "pitch": 740
+     }
+    ],
+    [
+     "pop",
+     {
+      "pitch": 880
+     }
+    ],
+    [
+     "pop",
+     {
+      "pitch": 460
+     }
+    ]
+   ],
+   "files": [
+    "audio/ui/kenney_interface-sounds_click_*.ogg",
+    "audio/ui/kenney_interface-sounds_drop_*.ogg",
+    "audio/ui/kenney_digital-audio_pepsound*.ogg",
+    "audio/cc0/pop/*.wav"
+   ],
+   "align": "attack"
+  },
+  "tick": {
+   "synth": [
+    [
+     "tick",
+     {}
+    ]
+   ],
+   "files": [
+    "audio/ui/kenney_interface-sounds_glitch_*.ogg",
+    "audio/ui/kenney_interface-sounds_bong_*.ogg",
+    "audio/cc0/tick/*.wav"
+   ],
+   "align": "attack"
+  },
+  "rewind": {
+   "synth": [
+    [
+     "rewind",
+     {
+      "dur": 0.35,
+      "seed": 4
+     }
+    ],
+    [
+     "rewind",
+     {
+      "dur": 0.6,
+      "seed": 8
+     }
+    ],
+    [
+     "rewind",
+     {
+      "dur": 0.75,
+      "seed": 9
+     }
+    ]
+   ],
+   "files": [
+    "audio/cc0/rewind/*.wav"
+   ],
+   "align": "peak"
+  },
+  "riser": {
+   "synth": [
+    [
+     "riser",
+     {
+      "dur": 1.2,
+      "seed": 2
+     }
+    ],
+    [
+     "riser",
+     {
+      "dur": 1.4,
+      "seed": 5
+     }
+    ],
+    [
+     "riser",
+     {
+      "dur": 1.8,
+      "seed": 7
+     }
+    ]
+   ]
+  },
+  "laser": {
+   "files": [
+    "audio/explosion/kenney_sci-fi-sounds_laser*.ogg",
+    "audio/ui/kenney_digital-audio_laser*.ogg"
+   ]
   }
+ }
 }

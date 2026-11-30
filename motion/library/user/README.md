@@ -10,6 +10,7 @@ user/
   transitions/  *.json   transitions
   styles/       *.json   text styles
   themes/       *.json   whole new template themes (each theme adds 36 templates)
+  clips/        <name>/index.html   animated overlays from any web/JS/Remotion tool (see Clips)
 ```
 
 Check what's loaded with `.venv\Scripts\python.exe -m motion.main library`.
@@ -98,3 +99,23 @@ The `mix` functions are in `motion/mixlib.py`: dissolve, dip, wipe, iris, shape,
 - **narrators:** pairs of a voice from `voices.json` and an FX (`natural`, `caster`, `stadium`, `radio`, `deep`)
 
 A new theme becomes 27 short templates (3 formats × 9 variants) and 9 long-form templates. Browse them with `motion.main templates --theme galaxy`.
+
+**Optional `clips`:** add `"clips": {"hook": "hook_kinetic"}` to a theme and its Shorts draw the hook with that animated clip instead of plain text (see Clips below).
+
+## Clips: `user/clips/<name>/index.html` (animations from HTML, GSAP, Lottie, Remotion…)
+
+A clip is a short transparent animation the editor lays over the gameplay. Make one as a web page in its own folder (`user/clips/my_title/index.html`, plus any scripts or fonts next to it). It's rendered frame by frame in your Chrome, cached, and composited in sync with everything else.
+
+The page must be **seekable**, so every frame comes out the same. Use one of:
+- a GSAP timeline registered as `window.__timelines = { root: tl }`
+- CSS `@keyframes`
+- your own `window.__seek = (t) => { ... }`
+
+It reads its data from `window.__props` (text, colours, `word_times` of the narrator's words) and its size and length from `window.__MOTION`. Copy `motion/library/clips/hook_kinetic/` as a starting point.
+
+```
+.venv\Scripts\python.exe -m motion.main clip                       # list clips
+.venv\Scripts\python.exe -m motion.main clip my_title --props "{\"top\": \"HELLO\"}"   # contact sheet
+```
+
+The first time, run `npm install` in `motion\bridge`. Tools that aren't web pages (Remotion, Blender, Manim) plug in through the `command` engine; see `.claude/skills/cr-video-editor/SKILL.md`.

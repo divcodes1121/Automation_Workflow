@@ -1,0 +1,9 @@
+{
+  "name": "motion-bridge",
+  "private": true,
+  "description": "Renders HTML/JS motion clips (GSAP, CSS, Lottie, HyperFrames-style pages) to transparent PNG frames for motion/ (see motion/clips.py).",
+  "type": "module",
+  "dependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}

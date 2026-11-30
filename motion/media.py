@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import bisect
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from motion.config import MotionSettings
@@ -24,6 +26,7 @@ class VideoInfo:
     fps: float
     duration: float
     has_audio: bool
+    color_space: str = ""     # ffprobe color_space, e.g. "bt709" (YouTube re-encodes)
 
 
 def probe(path: Path, settings: MotionSettings) -> VideoInfo:
@@ -46,6 +49,7 @@ def probe(path: Path, settings: MotionSettings) -> VideoInfo:
         fps=fps,
         duration=float(data["format"]["duration"]),
         has_audio=any(s["codec_type"] == "audio" for s in data["streams"]),
+        color_space=str(video.get("color_space") or ""),
     )
 
 
@@ -57,21 +61,46 @@ class FrameReader:
     """
 
     def __init__(self, info: VideoInfo, start: float, end: float, fps: float,
-                 settings: MotionSettings, width: int | None = None, gray: bool = False) -> None:
+                 settings: MotionSettings, width: int | None = None, gray: bool = False,
+                 select: list[int] | None = None) -> None:
+        """``select``: the only frame indices (on this reader's grid, from ``start``) that will
+        be asked for. FFmpeg still decodes everything (VP9 decodes ~400 fps here) but drops the
+        rest BEFORE the colour conversion and the pipe - a 14x fast-forward then moves 1 frame
+        through the pipe per output frame instead of 14 (9 MB each at 1178x2560)."""
         self.start = max(0.0, start)
         self.end = min(info.duration, max(end, self.start + 1.0 / fps))
         self.fps = fps
         self.w = width or info.width
         self.h = int(round(info.height * self.w / info.width / 2) * 2)
         self.channels = 1 if gray else 3
-        self._size = self.w * self.h * self.channels
+        # Colour frames travel as YUV 4:2:0 (half the bytes of BGR) and are converted here by
+        # OpenCV: the Windows pipe tops out near 230 MB/s, so 9 MB BGR frames capped decoding at
+        # ~25 fps; YUV + cv2 reaches ~48 fps. BT.709 sources are remapped to the BT.601 matrix
+        # cv2 uses (colormatrix, in YUV) - mean 1.1 / p99 3 levels from FFmpeg's own BGR.
+        self._yuv = not gray and self.w % 2 == 0 and self.h % 2 == 0
+        self._size = self.w * self.h * 3 // 2 if self._yuv else self.w * self.h * self.channels
         vf = f"fps={fps}"
+        self._sel: list[int] | None = None
+        # passthrough ALWAYS: the fps filter already sets the rate; the default (cfr) output
+        # duplicated the first frame once -t became an input option (every frame 1 late).
+        sync = ["-fps_mode", "passthrough"]
+        if select:
+            ranges = _select_ranges(sorted(set(select)))
+            self._sel = [i for a, b in ranges for i in range(a, b + 1)]  # exactly what FFmpeg sends
+            vf += f",select='{_select_expr(ranges)}'"
         if self.w != info.width:
             vf += f",scale={self.w}:{self.h}:flags=area"
+        if self._yuv and info.color_space == "bt709":
+            vf += ",colormatrix=bt709:bt601"
+        pix = "gray" if gray else ("yuv420p" if self._yuv else "bgr24")
         self._proc = subprocess.Popen(
-            [settings.ffmpeg, "-v", "error", "-ss", f"{self.start:.4f}", "-i", str(info.path),
-             "-t", f"{self.end - self.start + 0.5:.4f}", "-vf", vf, "-an",
-             "-pix_fmt", "gray" if gray else "bgr24", "-f", "rawvideo", "-"],
+            # -t BEFORE -i limits what is DECODED: as an output option it never triggers once
+            # `select` drops the frames after the shot, so FFmpeg decoded the rest of the match
+            # (~35 s) before flushing the last frame. -flush_packets 1: each frame goes out whole.
+            [settings.ffmpeg, "-v", "error", "-ss", f"{self.start:.4f}",
+             "-t", f"{self.end - self.start + 0.5:.4f}", "-i", str(info.path),
+             "-vf", vf, "-an", *sync, "-flush_packets", "1",
+             "-pix_fmt", pix, "-f", "rawvideo", "-"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=self._size * 2,
         )
         self._index = -1
@@ -81,13 +110,19 @@ class FrameReader:
         buf = self._proc.stdout.read(self._size)
         if len(buf) < self._size:
             return False
-        shape = (self.h, self.w) if self.channels == 1 else (self.h, self.w, 3)
-        self._frame = np.frombuffer(buf, np.uint8).reshape(shape)
+        if self._yuv:
+            self._frame = cv2.cvtColor(np.frombuffer(buf, np.uint8).reshape(self.h * 3 // 2, self.w),
+                                       cv2.COLOR_YUV2BGR_I420)
+        else:
+            shape = (self.h, self.w) if self.channels == 1 else (self.h, self.w, 3)
+            self._frame = np.frombuffer(buf, np.uint8).reshape(shape)
         self._index += 1
         return True
 
     def frame_at(self, t: float) -> np.ndarray:
         want = max(0, int(round((t - self.start) * self.fps)))
+        if self._sel is not None:  # position in the selected stream of the frame at/before `want`
+            want = max(0, bisect.bisect_right(self._sel, want) - 1)
         while self._index < want:
             if not self._read():
                 break  # past the end: hold the last frame
@@ -104,6 +139,29 @@ class FrameReader:
         if self._proc.poll() is None:
             self._proc.kill()
         self._proc.wait()
+
+
+def _select_ranges(idx: list[int], max_terms: int = 48) -> list[tuple[int, int]]:
+    """Sorted frame indices -> at most ``max_terms`` inclusive ranges. FFmpeg's expression
+    parser fails ("Cannot allocate memory") on a few hundred terms, so neighbours closer than a
+    gap are merged, the gap doubling until it fits: a 3x stretch sends a few extra frames, a
+    14x fast-forward keeps nearly all of its saving."""
+    gap = 1
+    while True:
+        out = []
+        for i in idx:
+            if out and i - out[-1][1] <= gap:
+                out[-1][1] = i
+            else:
+                out.append([i, i])
+        if len(out) <= max_terms:
+            return [(a, b) for a, b in out]
+        gap *= 2
+
+
+def _select_expr(ranges: list[tuple[int, int]]) -> str:
+    """FFmpeg select expression for inclusive frame-index ranges."""
+    return "+".join(f"eq(n,{a})" if a == b else f"between(n,{a},{b})" for a, b in ranges)
 
 
 class BufferedFrames:

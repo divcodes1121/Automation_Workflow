@@ -65,7 +65,7 @@ CHAMPIONS = frozenset({"archer-queen", "golden-knight", "skeleton-king", "mighty
                        "phoenix", "little-prince", "goblinstein", "boss-bandit"})
 
 
-def display_deck(analysis: dict) -> tuple[list[str], list[str]]:
+def display_deck(analysis: dict, session: list[dict] | None = None) -> tuple[list[str], list[str]]:
     """Deck to SHOW, laid out by the official Clash Royale slot rules (March 2026 update).
 
         slot 1  EVOLUTION slot  - evolutions only
@@ -73,16 +73,29 @@ def display_deck(analysis: dict) -> tuple[list[str], list[str]]:
         slot 3  WILD slot       - an evolution, a hero or a champion
         4-8     normal cards
 
-    Only trusted cards (never a needs_review guess). A card ever played as a hero shows
+    Only trusted cards (never a bare needs_review guess). A card the analyzer flagged is still
+    shown when it is CORROBORATED: played >= 2 times in this match (each play is its own
+    detection), or confirmed unflagged in another match of the same recording session (same
+    player, same deck - flags come from GREYED-OUT hand art when elixir is short, which matches
+    its template badly). Forms (evo/hero) are pooled across the session. A card ever played as a hero shows
     hero art, one ever played as an evolution shows evo art. Rules are ENFORCED: at most
     3 special cards, 2 evolutions, 2 heroes/champions, 1 champion - a detection that would
     break them is shown in normal art rather than presenting an impossible deck.
     """
     deck = (analysis.get("player_deck") or {}).get("cards", [])
-    seen: dict[str, set] = {}
+    others = [o for o in (session or []) if o is not analysis]
+    confirmed = {c["slug"] for o in others for c in (o.get("player_deck") or {}).get("cards", [])
+                 if not c.get("needs_review")}
+    played = {}
     for e in analysis.get("events", []):
-        seen.setdefault(e.get("card"), set()).add(e.get("variant", "base"))
-    slugs = [c["slug"] for c in deck if not c.get("needs_review")]
+        played[e.get("card")] = played.get(e.get("card"), 0) + 1
+    slugs = [c["slug"] for c in deck
+             if not c.get("needs_review") or c["slug"] in confirmed or played.get(c["slug"], 0) >= 2]
+    seen: dict[str, set] = {}
+    for a in [analysis, *others]:  # forms pooled across the session (same deck)
+        for e in a.get("events", []):
+            if e.get("card") in slugs:
+                seen.setdefault(e.get("card"), set()).add(e.get("variant", "base"))
     plays = {s: sum(1 for e in analysis.get("events", []) if e.get("card") == s) for s in slugs}
 
     def form(slug: str) -> str:
@@ -135,6 +148,35 @@ def _battle_start(analysis: dict) -> float:
         if s.get("time_remaining_seconds") and s.get("timer_confidence", 0) > 0.5:
             return max(0.0, float(s["timestamp_seconds"]) - 1.0)
     return 3.0
+
+
+def _result_piece(start: float, end: float, show: float = 3.5) -> Piece:
+    """The end sequence (Match Over -> crowns -> result screen): real time when short, else an
+    eased fast-forward that slows INTO the game's own result screen."""
+    span = max(0.1, end - start)
+    if span <= show + 0.3:
+        return Piece(start, end, span)
+    return Piece(start, end, show, curve="out_cubic", gain=0.3)
+
+
+def battle_end(analysis: dict, end: float) -> float:
+    """When the fighting stops: the game FREEZES its clock at the final tower (then plays
+    'Match Over', the crowns and the result screen - ~20 s after an overtime kill), and the
+    clock vanishes when time runs out. So: the start of the final frozen run of clock readings
+    (>= 3 s), else just after the last reading; never later than the old end - 3.4 s guess."""
+    st = [s for s in _states(analysis)
+          if s.get("time_remaining") and (s.get("timer_confidence") or 0) >= 0.5]
+    fallback = end - 3.4
+    if not st:
+        return fallback
+    last = st[-1]["time_remaining"]
+    i = len(st) - 1
+    while i > 0 and st[i - 1]["time_remaining"] == last:
+        i -= 1
+    run_from, run_to = float(st[i]["timestamp_seconds"]), float(st[-1]["timestamp_seconds"])
+    if run_to - run_from >= 3.0:
+        return min(fallback, run_from + 0.3)  # the crowns sequence starts within ~0.5 s
+    return min(fallback, run_to + 1.5)
 
 
 def load_track(info, settings: MotionSettings, cache: Path | None = None) -> cam_mod.ActionTrack:
@@ -191,11 +233,15 @@ class Director:
                title: str | None = None, voice: str | None = "chatterbox-turbo",
                voice_ref: Path | None = None, timbre: str | None = "am_michael", fx: str = "natural",
                music: bool = True, style: str = "replay", variant: int = 0,
-               shared_hooks: set[str] | None = None, template: dict | None = None) -> EditDecisionList:
+               shared_hooks: set[str] | None = None, template: dict | None = None,
+               clips: dict | None = None, session: list[dict] | None = None) -> EditDecisionList:
         """style: replay (cold open + whole-match summary) | top5 (ranked countdown) |
         speedrun (one continuous take, ramps between moments). ``variant`` re-rolls every
-        creative choice (captions, styles, transitions, sounds, music) on the same footage."""
+        creative choice (captions, styles, transitions, sounds, music) on the same footage.
+        ``clips`` maps a slot to an external motion clip (renderer bridge, motion/clips.py),
+        e.g. {"hook": "hook_kinetic"}; it overrides the template's own ``clips``."""
         s = self.s
+        self._clips = {**((template or {}).get("clips") or {}), **(clips or {})}
         info = probe(video, s)
         track = load_track(info, s)
         dur = info.duration
@@ -215,9 +261,9 @@ class Director:
         self._end = end
         if end < dur - 0.1:
             dur = end
-        victory_start = dur - 3.4
+        victory_start = battle_end(analysis, dur)   # the fight's real end (frozen clock)
         deck = (analysis.get("player_deck") or {}).get("cards", [])
-        deck_slugs, deck_variants = display_deck(analysis)  # what we SHOW: verified cards only
+        deck_slugs, deck_variants = display_deck(analysis, session)  # verified / corroborated cards only
         trusted = set(deck_slugs)
 
         moments = M.mine(analysis, track, trusted, lambda c, v: (card_weight(c, v), play_tag(c, v)),
@@ -275,13 +321,13 @@ class Director:
                                                   "style": pick.font(), "color": pick.color(1),
                                                   "highlight": {"TOWER": pick.color(0), "WINS": pick.color(0),
                                                                 "END": pick.color(0)}})
-            edl.overlays += [top_ov, bot_ov, Overlay("letterbox", 0.0, 2.55, {"size": 130})]
+            hook_ovs, hook_sync = self._hook_layer(top_ov, bot_ov)
+            edl.overlays += [*hook_ovs, Overlay("letterbox", 0.0, 2.55, {"size": 130})]
             jobs.append(_VoiceJob(f"{top.capitalize()}! {bottom.capitalize()}!", "dramatic", 0.12, 2.3,
-                                  sync=[(top_ov, 0, len(top.split()), "start"),
-                                        (bot_ov, len(top.split()), len(bottom.split()), "words")]))
+                                  sync=hook_sync))
             self._sfx(edl, pick, "impact", co_hit - 0.02, 0.8)
             self._sfx(edl, pick, "whoosh", 0.0, 0.35)
-            self._sfx(edl, pick, "rewind", 2.35, 0.55)
+            self._sfx(edl, pick, "rewind", 2.35, 0.55, hit=cold.duration + rew.duration)
             line = pick.line("rewind", self._spoken(facts))
             if line:
                 jobs.append(_VoiceJob(line[0], line[1], 2.45, 3.4))
@@ -320,10 +366,10 @@ class Director:
                                                  "angle": -4, "max_width": 1040, "color": pick.color(0), "style": pick.font()})
             bot_ov = Overlay("text", 0.6, 2.6, {"text": bottom, "size": 100, "y": 0.29, "anim": "words",
                                                 "angle": -4, "max_width": 1000, "color": pick.color(1), "style": pick.font()})
-            edl.overlays += [Overlay("defocus", 0.0, 2.45, {"amount": 0.85}), top_ov, bot_ov]
+            hook_ovs, hook_sync = self._hook_layer(top_ov, bot_ov)
+            edl.overlays += [Overlay("defocus", 0.0, 2.45, {"amount": 0.85}), *hook_ovs]
             jobs.append(_VoiceJob(f"{top.capitalize()}! {bottom.capitalize()}!", "hype", 0.1, 2.0,
-                                  sync=[(top_ov, 0, len(top.split()), "start"),
-                                        (bot_ov, len(top.split()), len(bottom.split()), "words")]))
+                                  sync=hook_sync))
             self._sfx(edl, pick, "impact", 0.05, 0.6)
             edl.sounds.append(SoundCue("riser", 0.3, 0.5, {"dur": 2.2}))
             deck_at = 0.0
@@ -331,6 +377,12 @@ class Director:
             body_from = t
 
         # ---------------- SUMMARY ----------------
+        # BEAT LOCK: the tempo is fixed up front (seeded per video) and the edit is cut TO it:
+        # every moment arrives on a beat and the climax hit lands on a bar line, by resizing
+        # the flexible fast-forward lead-ins. Music is composed on the same grid afterwards.
+        bpm = 132.0 + (seed % 73) * 0.25
+        grid = (deck_at, 60.0 / bpm)        # origin (deck restart / speedrun start), beat
+        on_beat = 0
         c_marks_len = self._climax_len(climax.t, peak)
         fixed = sum(x.duration for x in edl.shots) + c_marks_len + 3.4
         remaining = max(10.0, target - fixed)
@@ -362,13 +414,17 @@ class Director:
             pieces: list[Piece] = []
             if lead_src > 0.3:
                 pieces.append(Piece(lo - lead_src, lo, lead_src / speed, curve="out_cubic", gain=0.12))
+                d = self._snap(t, pieces[0].out_dur, grid[0], grid[1], lead_src)
+                if d is not None:
+                    pieces[0] = Piece(lo - lead_src, lo, d, curve="out_cubic", gain=0.12)
+                    on_beat += m is not None
             ff_out = pieces[0].out_dur if pieces else 0.0
             energy = "hard" if (m is None or m.intensity > 1.6 or m.kind == "play") else "calm"
             if cut:
                 tr = pick.transition(energy)
                 prev.trans_out = Transition(tr["kind"], tr["dur"], tr["direction"], tr["params"])
                 tin = Transition(tr["kind"], tr["dur"], tr["direction"], tr["params"])
-                self._sfx(edl, pick, tr["sfx"], t - tr["dur"] - 0.05, 0.45)
+                self._sfx(edl, pick, tr["sfx"], t - tr["dur"] - 0.05, 0.45, hit=t)
             else:
                 tin = Transition()
             if ff_out >= (0.4 if speedrun else 0.8) and (speedrun or ff_tags < 3):  # replay: a few only
@@ -407,6 +463,15 @@ class Director:
 
         # ---------------- CLIMAX ----------------
         c_shot, c_marks = self._climax_shot(climax, peak, victory_start, climax_lead)
+        locked = False
+        if climax_lead:
+            p0 = climax_lead[0]
+            src_len = p0.src_end - p0.src_start
+            d = self._snap(t + c_marks["hit"] - p0.out_dur, p0.out_dur, grid[0], 4 * grid[1], src_len)
+            if d is not None:
+                climax_lead = [Piece(p0.src_start, p0.src_end, d, curve=p0.curve, gain=p0.gain)]
+                c_shot, c_marks = self._climax_shot(climax, peak, victory_start, climax_lead)
+                locked = True
         c_shot.trans_in = climax_tin
         self._climax_fx(c_shot, c_marks, pick, sum(p.out_dur for p in climax_lead))
         tail_end = c_shot.src_span[1]
@@ -439,8 +504,7 @@ class Director:
         t += c_shot.duration
 
         # ---------------- RESULT ----------------
-        res = Shot(pieces=[Piece(victory_start, dur - 0.05, dur - 0.05 - victory_start)],
-                   zoom=[(0, 1.12), (1.2, 1.0)], label="result")
+        res = Shot(pieces=[_result_piece(victory_start, dur - 0.05)], zoom=[(0, 1.12), (1.2, 1.0)], label="result")
         edl.shots.append(res)
         edl.overlays.append(Overlay("text", t + 1.3, t + res.duration, {
             "text": pick.caption("result", facts), "size": 190, "y": 0.17, "anim": "pop", "angle": -6,
@@ -473,10 +537,12 @@ class Director:
                 {"start": hit_at, "end": result_at, "level": 4},
                 {"start": result_at, "end": result_at + res.duration + 0.5, "level": 5},
             ]
-            edl.music = {"seed": seed, "bpm": solve_bpm(hit_at, deck_at if cold else None),
+            edl.music = {"seed": seed, "bpm": bpm if locked else solve_bpm(hit_at, deck_at if cold else None),
                          "anchor": round(hit_at, 4),
                          "sections": [x for x in sections if x["end"] > x["start"]], "level": 0.3,
                          **({"tapestop": [cold.duration - 0.3, cold.duration + 0.3]} if cold else {})}
+        edl.notes.append(f"beat lock: {bpm:.2f} bpm, {on_beat}/{len(chosen)} moments on the beat, "
+                         f"climax hit {'on a bar' if locked else 'NOT locked (tempo solved instead)'}")
 
         edl.overlays.insert(0, Overlay("progress", 0.0, edl.duration + 1, {}))
         clock_states = [[round(float(st["timestamp_seconds"]), 2), st["time_remaining"], st.get("phase")]
@@ -532,10 +598,10 @@ class Director:
                                              "style": pick.font()})
         bot_ov = Overlay("text", 0.5, 2.0, {"text": bottom, "size": 98, "y": 0.27, "anim": "words",
                                             "angle": -4, "max_width": 1000})
-        edl.overlays += [top_ov, bot_ov, Overlay("letterbox", 0.0, 2.0, {"size": 120})]
+        hook_ovs, hook_sync = self._hook_layer(top_ov, bot_ov)
+        edl.overlays += [*hook_ovs, Overlay("letterbox", 0.0, 2.0, {"size": 120})]
         jobs.append(_VoiceJob(f"{top.capitalize()}! {bottom.capitalize()}!", "hype", 0.1, 1.9,
-                              sync=[(top_ov, 0, len(top.split()), "start"),
-                                    (bot_ov, len(top.split()), len(bottom.split()), "words")]))
+                              sync=hook_sync))
         self._sfx(edl, pick, "impact", co_hit - 0.02, 0.75)
         t = hook.duration
         prev = hook
@@ -545,7 +611,7 @@ class Director:
         def transition_in(energy: str) -> Transition:
             tr = pick.transition(energy)
             prev.trans_out = Transition(tr["kind"], tr["dur"], tr["direction"], tr["params"])
-            self._sfx(edl, pick, tr["sfx"], t - tr["dur"] - 0.05, 0.45)
+            self._sfx(edl, pick, tr["sfx"], t - tr["dur"] - 0.05, 0.45, hit=t)
             return Transition(tr["kind"], tr["dur"], tr["direction"], tr["params"])
 
         def badge(rank: int, at: float, until: float) -> None:
@@ -557,6 +623,12 @@ class Director:
             if line:
                 jobs.append(_VoiceJob(line[0], line[1], at + 0.05, at + 1.4))
 
+        # BEAT LOCK (top5): each entry's real-time tail gains or loses a little SOURCE footage
+        # (still 1x) so the next cut lands on a beat, and the last one so the #1 hit lands on a bar.
+        bpm = 132.0 + (seed % 73) * 0.25
+        beat, origin = 60.0 / bpm, t
+        c_hit_off = self._climax_shot(climax, peak, victory_start, [])[1]["hit"]
+        on_beat, locked = 0, False
         for i, m in enumerate(picked):
             rank = n - i
             # every ranked entry gets its hit in slow-mo (the countdown's signature)
@@ -565,6 +637,18 @@ class Director:
             shot.trans_in = transition_in("hard")
             if m.kind == "play":
                 side ^= 1
+            tail = shot.pieces[-1]
+            if abs(tail.speed - 1.0) < 1e-6:
+                last = i == len(picked) - 1
+                t0 = t + shot.duration - tail.out_dur
+                off = c_hit_off if last else 0.0
+                d = self._snap(t0 + off, tail.out_dur, origin, 4 * beat if last else beat, 1.0,
+                               min_dur=0.35, min_speed=0.0,
+                               max_dur=tail.out_dur + (4 * beat + 0.05 if last else 1.0))
+                if d is not None:
+                    shot.pieces[-1] = Piece(tail.src_start, tail.src_start + d, d, tail.curve, tail.gain)
+                    on_beat += 1
+                    locked = locked or last
             edl.shots.append(shot)
             rank_starts.append(t)
             badge(rank, t + 0.05, t + shot.duration)
@@ -594,8 +678,7 @@ class Director:
         self._sfx(edl, pick, "impact", hit_at - 0.01, 0.95)
         t += c_shot.duration
 
-        res = Shot(pieces=[Piece(victory_start, self._end, self._end - victory_start)],
-                   zoom=[(0, 1.12), (1.2, 1.0)], label="result")
+        res = Shot(pieces=[_result_piece(victory_start, self._end)], zoom=[(0, 1.12), (1.2, 1.0)], label="result")
         edl.shots.append(res)
         edl.overlays.append(Overlay("text", t + 1.3, t + res.duration, {
             "text": pick.caption("result", facts), "size": 190, "y": 0.17, "anim": "pop", "angle": -6,
@@ -619,7 +702,8 @@ class Director:
                         {"start": slow_at, "end": hit_at, "level": 0},
                         {"start": hit_at, "end": result_at, "level": 4},
                         {"start": result_at, "end": result_at + res.duration + 0.5, "level": 5}]
-            edl.music = {"seed": seed, "bpm": solve_bpm(hit_at, body_from), "anchor": round(hit_at, 4),
+            edl.music = {"seed": seed, "bpm": bpm if locked else solve_bpm(hit_at, body_from),
+                         "anchor": round(hit_at, 4),
                          "sections": [x for x in sections if x["end"] > x["start"]], "level": 0.3}
         edl.overlays.insert(0, Overlay("progress", 0.0, edl.duration + 1, {}))
         clock_states = [[round(float(st["timestamp_seconds"]), 2), st["time_remaining"], st.get("phase")]
@@ -628,7 +712,9 @@ class Director:
         if clock_states:
             edl.overlays.insert(1, Overlay("clock", hook.duration, result_at, {"states": clock_states}))
         edl.notes = [f"TOP {n}: " + ", ".join(f"#{n - i} {m.tag}:{m.card or m.side} @{m.t:.0f}s"
-                                             for i, m in enumerate(picked)) + f", #1 {climax.card} @{climax.t:.0f}s"]
+                                             for i, m in enumerate(picked)) + f", #1 {climax.card} @{climax.t:.0f}s",
+                     f"beat lock: {bpm:.2f} bpm, {on_beat}/{len(picked)} cuts on the beat, "
+                     f"#1 hit {'on a bar' if locked else 'NOT locked (tempo solved instead)'}"]
         return edl
 
     # -- moments --------------------------------------------------------------- #
@@ -666,9 +752,10 @@ class Director:
             text = pick.caption(m.tag, facts)
             if m.kind == "phase":
                 color = (225, 30, 50) if m.tag == "overtime" else gfx.PURPLE
-                edl.overlays.append(Overlay("banner", g, g + 1.6, {
+                edl.overlays.append(banner_layer(Overlay("banner", g, g + 1.6, {
                     "text": text, "color": color, "y": 0.16,
-                    **({"icon": "elixer/elixir.png"} if m.tag == "double" else {})}))
+                    **({"icon": "elixer/elixir.png"} if m.tag == "double" else {})}),
+                    self._clips.get("banner"), pick.font(), self.s.width, self.s))
                 self._sfx(edl, pick, "whoosh", g - 0.05, 0.4)
                 self._sfx(edl, pick, "impact", g + 0.12, 0.3)
             else:
@@ -736,6 +823,45 @@ class Director:
                     ov.params["word_times"] = [round(w[1] - words[0][1], 3) for w in words]
 
     @staticmethod
+    def _snap(t0: float, dur: float, origin: float, step: float, src_len: float,
+              min_dur: float = 0.25, min_speed: float = 2.0, max_dur: float = 1e9) -> float | None:
+        """A duration near ``dur`` so that ``t0 + dur`` falls on ``origin + n*step``, while the
+        piece stays a real fast-forward (>= min_speed over ``src_len`` of source). None = no fit."""
+        k = round((t0 + dur - origin) / step)
+        best = None
+        for kk in (k, k - 1, k + 1):
+            d = origin + kk * step - t0
+            if (min_dur <= d <= max_dur and src_len / d >= min_speed
+                    and (best is None or abs(d - dur) < abs(best - dur))):
+                best = d
+        return best
+
+    def _hook_layer(self, top_ov: Overlay, bot_ov: Overlay):
+        """The hook's two text lines, or ONE external clip drawing both when the template
+        (or ``clips=``) names a hook clip. Returns (overlays, voice sync). The clip receives
+        every spoken-word onset, so its type still lands on the narrator's words."""
+        n_top, n_bot = len(top_ov.params["text"].split()), len(bot_ov.params["text"].split())
+        name = self._clips.get("hook")
+        if not name:
+            return [top_ov, bot_ov], [(top_ov, 0, n_top, "start"), (bot_ov, n_top, n_bot, "words")]
+        box_h, cy = 700, (top_ov.params.get("y", 0.17) + bot_ov.params.get("y", 0.255)) / 2
+        box_top = cy * self.s.height - box_h / 2
+        tp, bp = top_ov.params, bot_ov.params
+        font = gfx.FONTS.get(tp.get("style", "punch"), tp.get("style", "punch"))
+        font_path = self.s.fonts_dir / font
+        props = {"top": tp["text"], "bottom": bp["text"],
+                 "c0": list(tp.get("color", gfx.WHITE)), "c1": list(bp.get("color", gfx.WHITE)),
+                 "font_url": font_path.resolve().as_uri() if font_path.is_file() else "",
+                 "top_y": round(tp.get("y", 0.17) * self.s.height - box_top),
+                 "bot_y": round(bp.get("y", 0.255) * self.s.height - box_top),
+                 "top_size": tp.get("size", 130), "bot_size": bp.get("size", 96),
+                 "angle": tp.get("angle", -4), "highlight": sorted(bp.get("highlight", {}))}
+        ov = Overlay("clip", top_ov.start, max(top_ov.end, bot_ov.end),
+                     {"clip": {"engine": "html", "page": name, "size": [self.s.width, box_h], "props": props},
+                      "x": 0.5, "y": cy})
+        return [ov], [(ov, 0, n_top + n_bot, "words")]
+
+    @staticmethod
     def _spoken(facts: dict) -> dict:
         """Facts for SPOKEN lines: 'ROYAL GIANT DECK' -> 'Royal Giant deck' (TTS reads caps oddly)."""
         out = {}
@@ -760,8 +886,13 @@ class Director:
         shot.fx.append(inst)
 
     @staticmethod
-    def _sfx(edl: EditDecisionList, pick: Picker, role: str, at: float, gain: float) -> None:
+    def _sfx(edl: EditDecisionList, pick: Picker, role: str, at: float, gain: float,
+             hit: float | None = None) -> None:
+        """``at`` = start time for a synthesized sound; a peak-aligned FILE (a whoosh) is cued
+        on ``hit`` instead - the cut it belongs to - so its loudest moment lands there."""
         what, params = pick.sound(role)
+        if params.get("align") == "peak":
+            at = hit if hit is not None else at + 0.12
         edl.sounds.append(SoundCue(what, at, gain, params))
 
     # -- climax / helpers ------------------------------------------------------ #
@@ -819,6 +950,33 @@ class Director:
         return "MY DECK"
 
 
+def banner_layer(ov: Overlay, clip: str | None, font_style: str, width: int,
+                 settings: MotionSettings) -> Overlay:
+    """A phase banner, or the same banner drawn by an external clip (renderer bridge) when the
+    template names one. The colour stays semantic (game colour); the type is the theme's."""
+    if not clip:
+        return ov
+    p = ov.params
+    font = settings.fonts_dir / gfx.FONTS.get(font_style, font_style)
+    icon = settings.assets / p["icon"] if p.get("icon") else None
+    props = {"text": p["text"], "color": list(p.get("color", gfx.PURPLE)),
+             "font_url": font.resolve().as_uri() if font.is_file() else "",
+             "icon_url": icon.resolve().as_uri() if icon and icon.is_file() else "", "angle": -4}
+    return Overlay("clip", ov.start, ov.end, {"clip": {"engine": "html", "page": clip, "size": [width, 400],
+                                                       "props": props}, "x": 0.5, "y": p.get("y", 0.2)})
+
+
+def session_analyses(analysis_path: Path) -> list[dict]:
+    """The other matches of the same recording (<name>_game_NN.gameplay_analysis.json)."""
+    stem = analysis_path.name.split("_game_")[0]
+    if "_game_" not in analysis_path.name:
+        return []
+    return [json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted(analysis_path.parent.glob(f"{stem}_game_*.gameplay_analysis.json"))
+            if p.resolve() != analysis_path.resolve()]
+
+
 def direct_file(analysis_path: Path, video: Path, **kw) -> EditDecisionList:
     analysis = json.loads(analysis_path.read_text(encoding="utf-8"))
+    kw.setdefault("session", session_analyses(analysis_path))
     return Director().direct(analysis, video, **kw)

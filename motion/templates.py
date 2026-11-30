@@ -296,6 +296,28 @@ def _load_user_themes() -> None:
 _load_user_themes()
 
 
+# Hook clip per theme REGISTER (renderer-bridge clips, motion/library/clips): the hook's motion
+# matches the theme's look, so a video stays one coherent piece. Two of every three variants use
+# the clip, the third keeps the classic text hook. A theme's own "clips" key overrides this
+# ({} switches clips off for that theme).
+HOOK_CLIPS = {
+    "hook_glitch": ("neon_arcade", "retro_vhs", "toxic_green", "thermal_vision", "electric_storm",
+                    "arcade_8bit", "midnight"),
+    "hook_stamp": ("comic_book", "manga_impact", "candy_pop", "hyper_tiktok", "sunset_hype"),
+    "hook_kinetic": ("cinematic_gold", "ice_cold", "inferno", "royal_lux", "esports_clean",
+                     "dreamy_pastel", "noir_drama", "ocean_wave", "desert_sand", "emerald_luxe",
+                     "blood_moon", "film_trailer"),
+}
+_THEME_HOOK = {theme: clip for clip, themes in HOOK_CLIPS.items() for theme in themes}
+
+
+def _clips_for(theme: str, t: dict, v: int) -> dict:
+    if "clips" in t:
+        return dict(t["clips"] or {})
+    hook = _THEME_HOOK.get(theme)
+    return {"hook": hook, "banner": "banner_sweep"} if hook and v % 3 != 2 else {}
+
+
 def _make(theme: str, fmt: str, v: int) -> dict:
     t = THEMES[theme]
     rot = lambda xs, k: list(xs[k % len(xs):]) + list(xs[:k % len(xs)])  # noqa: E731
@@ -310,6 +332,7 @@ def _make(theme: str, fmt: str, v: int) -> dict:
         "glow": t["glow"], "transitions": t["transitions"], "fx": t["fx"],
         "timbre": timbre, "voice_fx": fx,
         "music_seed": zlib.crc32(f"{theme}|{fmt}|{v}".encode()),
+        "clips": _clips_for(theme, t, v),  # renderer-bridge clips by slot, e.g. {"hook": "hook_kinetic"}
     }
 
 

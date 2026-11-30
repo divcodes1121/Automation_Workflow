@@ -74,7 +74,7 @@ def build_audio(edl: EditDecisionList, src_audio: np.ndarray, settings: MotionSe
         except Exception as exc:  # a missing SFX must never sink a render
             logger.warning("sound %s skipped: %s", cue.sound, exc)
             continue
-        start = int(round(cue.at * rate))
+        start = int(round(cue.at * rate)) - _align_offset(snd, params.get("align"), rate)
         _place(vo if role == "voice" else fx, snd * cue.gain, start)
         if role == "voice":
             vo_spans.append((start, start + len(snd)))
@@ -206,13 +206,31 @@ def _game_bed(edl: EditDecisionList, src_audio: np.ndarray, rate: int, total: in
     return mix
 
 
+def _align_offset(snd: np.ndarray, align: str | None, rate: int) -> int:
+    """Samples to start a sound EARLY so its transient ('attack': first sample above 3% of the
+    peak, i.e. -30 dB) or its loudest 10 ms ('peak') lands on the cue time. Hit on the frame."""
+    if not align or not len(snd):
+        return 0
+    mono = np.abs(snd).max(axis=1) if snd.ndim == 2 else np.abs(snd)
+    top = float(mono.max())
+    if top <= 0:
+        return 0
+    if align == "attack":
+        return int(np.argmax(mono >= 0.03 * top))
+    win = max(1, rate // 100)
+    env = np.convolve(mono, np.ones(win, np.float32) / win, mode="same")
+    return int(np.argmax(env))
+
+
 # -- video ------------------------------------------------------------------- #
 
 class _ShotSource:
     """Frame access for one shot (streaming forward, buffered for rewinds)."""
 
-    def __init__(self, shot: Shot, info: VideoInfo, settings: MotionSettings) -> None:
+    def __init__(self, shot: Shot, info: VideoInfo, settings: MotionSettings,
+                 out_fps: float | None = None) -> None:
         self.shot, self.info, self.s = shot, info, settings
+        self.out_fps = out_fps  # known when the whole shot is rendered frame by frame
         self._fwd: FrameReader | None = None
         self._last = -1.0
         self._buffers: dict[int, BufferedFrames] = {}
@@ -228,9 +246,27 @@ class _ShotSource:
             if self._fwd:
                 self._fwd.close()
             _, hi = self.shot.src_span
-            self._fwd = FrameReader(self.info, src_t, hi + 0.2, self.info.fps, self.s)
+            self._fwd = FrameReader(self.info, src_t, hi + 0.2, self.info.fps, self.s,
+                                    select=self._needed(src_t))
         self._last = src_t
         return self._fwd.frame_at(src_t)
+
+    def _needed(self, start: float) -> list[int] | None:
+        """Every source frame (on the reader grid from ``start``) this shot will ask for, if
+        it has a fast-forward - so the decoder can drop the rest before the pipe."""
+        if not self.out_fps or not any(p.speed > 2.5 for p in self.shot.pieces):
+            return None
+        n = int(round(self.shot.duration * self.out_fps))
+        out = []
+        for k in range(n):
+            pi, local = self.shot.locate(k / self.out_fps)
+            piece = self.shot.pieces[pi]
+            if piece.src_end < piece.src_start:
+                continue  # rewinds come from their own buffer
+            st = piece.src_time(local)
+            if st >= start - 0.5 / self.info.fps:
+                out.append(max(0, int(round((st - start) * self.info.fps))))
+        return out or None
 
     def close(self) -> None:
         if self._fwd:
@@ -360,13 +396,14 @@ class Compositor:
         fps = 30 if draft else edl.fps
         cam, canvas = self._camera_and_canvas(edl, info)
         overlays = OverlayRenderer(self.s, edl.width, edl.height)
+        overlays.prepare(edl.overlays, fps)
         tracks = self._tracks(edl, info)
         self._setup(edl)
         audio = build_audio(edl, load_audio(info, self.s), self.s)
         dest.parent.mkdir(parents=True, exist_ok=True)
         total = edl.duration
         frames = 0
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # AV may hold mix.wav
             wav = Path(tmp) / "mix.wav"
             write_wav(wav, audio, self.s.sample_rate)
             del audio  # the mix is on disk now: free ~100 MB per long-form chunk before the frame loop
@@ -379,7 +416,7 @@ class Compositor:
             g = 0.0
             prev_last = None
             for idx, shot in enumerate(edl.shots):
-                src = _ShotSource(shot, info, self.s)
+                src = _ShotSource(shot, info, self.s, out_fps=fps)
                 n = int(round(shot.duration * fps))
                 peek = None
                 ti, to = shot.trans_in, shot.trans_out
@@ -420,6 +457,7 @@ class Compositor:
         info = probe(video, self.s)
         cam, canvas = self._camera_and_canvas(edl, info)
         overlays = OverlayRenderer(self.s, edl.width, edl.height)
+        overlays.prepare(edl.overlays, edl.fps)
         starts = edl.shot_starts()
         self._setup(edl)
         out_dir.mkdir(parents=True, exist_ok=True)

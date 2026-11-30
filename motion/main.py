@@ -52,14 +52,15 @@ def plan(analysis: Path, video: Path, output: Optional[Path] = typer.Option(None
          fx: str = typer.Option("natural", help="natural | caster | stadium | radio | deep"),
          style: str = typer.Option("replay", help="replay | top5 | speedrun"),
          template: Optional[str] = typer.Option(None, help="Template id (see `templates`); overrides style/voice."),
-         variant: int = typer.Option(0, help="Re-roll every creative choice on the same footage.")) -> None:
+         variant: int = typer.Option(0, help="Re-roll every creative choice on the same footage."),
+         hook_clip: Optional[str] = typer.Option(None, help="External clip for the hook (see `clip`), e.g. hook_kinetic.")) -> None:
     """Direct an edit (no render): analysis + match clip -> EDL JSON."""
     from motion.director import direct_file
 
     edl = direct_file(analysis, video.resolve(), target=target,
                       voice=None if voice.lower() == "none" else voice, music=music,
                       voice_ref=voice_ref, timbre=timbre, fx=fx, style=style, variant=variant,
-                      template=_template(template))
+                      template=_template(template), clips={"hook": hook_clip} if hook_clip else None)
     dest = edl.save(output or _edl_path(video))
     typer.echo(f"EDL: {dest}  ({len(edl.shots)} shots, {len(edl.overlays)} overlays, "
                f"{len(edl.sounds)} sounds, {edl.duration:.1f}s)")
@@ -190,8 +191,9 @@ def longform_cmd(matches_dir: Path = typer.Argument(..., help="Folder of per-mat
                  output: Optional[Path] = typer.Option(None, "-o"),
                  timbre: str = typer.Option("am_michael"), fx: str = typer.Option("caster"),
                  voice: str = typer.Option("none", help="Narrator for the long-form (default none; shorts keep theirs)."),
-                 plan_only: bool = typer.Option(False)) -> None:
-    """Broadcast-style long-form video from already-split + analysed matches."""
+                 plan_only: bool = typer.Option(False),
+                 template: Optional[str] = typer.Option(None, help="Long-form template id (default: a random one, like `session`).")) -> None:
+    """Full-screen long-form video from already-split + analysed matches."""
     from motion.config import ROOT
     from motion.longform import LongformDirector, MatchInput
 
@@ -199,8 +201,13 @@ def longform_cmd(matches_dir: Path = typer.Argument(..., help="Folder of per-mat
     ms = [MatchInput(c, ROOT / "gameplay" / "analysis" / f"{c.stem}.gameplay_analysis.json") for c in clips]
     name = matches_dir.parent.name if matches_dir.name == "matches" else matches_dir.name
     work = get_settings().output_dir / "longform" / name
+    from motion.templates import choose_longform
+
+    tpl = _template(template) if template else choose_longform(name)
     lf = LongformDirector()
-    chunks = lf.plan(ms, work, voice=None if voice == "none" else voice, timbre=timbre, fx=fx, session_name=name)
+    chunks = lf.plan(ms, work, voice=None if voice == "none" else voice, timbre=timbre, fx=fx, session_name=name,
+                     template=tpl)
+    typer.echo(f"template {tpl['id']} ({tpl['name']}); clips {tpl.get('clips') or 'none'}")
     typer.echo(f"{len(chunks)} chunks, {sum(c.edl.duration for c in chunks) / 60:.1f} min planned in {work}")
     if not plan_only:
         res = lf.render(chunks, work, output or get_settings().output_dir / f"{name}.longform.mp4",
@@ -242,6 +249,51 @@ def templates(theme: Optional[str] = typer.Option(None, help="Only this theme.")
                    f"voice={t['timbre']} ({t['voice_fx']})")
     typer.echo(f"{len(cat)} templates: {sum(1 for t in cat.values() if t['format'] != 'longform')} shorts + "
                f"{sum(1 for t in cat.values() if t['format'] == 'longform')} long-form, {len(THEMES)} themes")
+
+
+@app.command()
+def clip(name: Optional[str] = typer.Argument(None, help="Clip name (library/clips, library/user/clips) or an .html path. Omit to list."),
+         props: str = typer.Option("{}", help="JSON props for the page."),
+         dur: float = typer.Option(2.5, help="Clip length in seconds."),
+         size: str = typer.Option("1080x680", help="WxH of the clip box."),
+         fps: int = typer.Option(60),
+         at: str = typer.Option("0.05,0.15,0.3,0.6,1.2,2.0,2.4", help="Times for the contact sheet."),
+         background: Optional[Path] = typer.Option(None, help="Image to preview over (default: a checkerboard)."),
+         output: Path = typer.Option(Path("motion/cache/clip_preview"), "-o")) -> None:
+    """Render an external motion clip (renderer bridge) and write a contact sheet of it."""
+    import cv2
+    import numpy as np
+
+    from motion import clips, graphics
+
+    s = get_settings()
+    if not name:
+        for n, p in clips.list_clips(s).items():
+            typer.echo(f"  {n:24s} {p.parent}")
+        return
+    w, h = (int(v) for v in size.lower().split("x"))
+    params = {"clip": {"engine": "html", "page": name, "props": json.loads(props), "size": [w, h]}}
+    folder = clips.ensure(params, w, h, fps, dur, s, log=typer.echo)
+    frames = clips.ClipFrames(folder)
+    if background:
+        bg = cv2.resize(cv2.imread(str(background)), (w, h))
+    else:
+        yy, xx = np.mgrid[0:h, 0:w]
+        bg = np.where(((yy // 40 + xx // 40) % 2)[..., None] == 0, 70, 105).astype(np.uint8).repeat(3, 2)
+    output.mkdir(parents=True, exist_ok=True)
+    tiles = []
+    for t in (float(x) for x in at.split(",")):
+        f = bg.copy()
+        graphics.blit(f, frames.at(t), w / 2, h / 2)
+        cv2.putText(f, f"t={t:.2f}s", (16, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 255), 2, cv2.LINE_AA)
+        tiles.append(cv2.resize(f, (w // 2, h // 2)))
+    cols = 3
+    while len(tiles) % cols:
+        tiles.append(np.zeros_like(tiles[0]))
+    sheet = np.vstack([np.hstack(tiles[i:i + cols]) for i in range(0, len(tiles), cols)])
+    dest = output / f"{Path(name).stem}_sheet.png"
+    cv2.imwrite(str(dest), sheet)
+    typer.echo(f"{len(frames)} frames in {folder}\ncontact sheet: {dest}")
 
 
 @app.command()

@@ -112,6 +112,8 @@ Themes: Neon Arcade · Cinematic Gold · Comic Book · Retro VHS · Ice Cold · 
 
 **Add your own any time:** drop JSON files into `motion\library\user\` (captions, voice lines, effects, transitions, styles, or whole themes). They're merged automatically, with no code changes. A new theme adds 36 templates. See `motion\library\user\README.md` for copy-paste examples.
 
+**Animated clips from other tools:** an overlay can also be an animation made outside Python, such as a GSAP or CSS web page, Lottie, Remotion or Blender. The editor renders it once, caches it, and lays it over the gameplay in sync with the voice. A theme switches it on with `"clips": {"hook": "hook_kinetic"}`, or use `plan ... --hook-clip hook_kinetic` for a single edit. Preview any clip with `motion.main clip <name>`. One-time setup: `npm install` in `motion\bridge`.
+
 ---
 
 ## 2. The edit types

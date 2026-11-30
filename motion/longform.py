@@ -27,7 +27,7 @@ from pathlib import Path
 from motion import graphics as gfx
 from motion import moments as M
 from motion.config import MotionSettings, get_settings
-from motion.director import (Director, _VoiceJob, _battle_start, card_name, card_weight, clip_end,
+from motion.director import (Director, banner_layer, battle_end, _VoiceJob, _battle_start, card_name, card_weight, clip_end,
                              display_deck, load_track, play_tag)
 from motion.library import Picker
 from motion.media import probe
@@ -93,11 +93,11 @@ class LongformDirector:
         for mi in matches:
             info = probe(mi.clip, self.s)
             a = mi.analysis
-            deck, deck_vars = display_deck(a)  # verified cards, official slot order, evo/hero art
+            deck, deck_vars = display_deck(a, [m.analysis for m in matches])  # corroborated across the session
             track = load_track(info, self.s)
             end = clip_end(info, self.s)
             bstart = _battle_start(a)
-            vstart = end - 3.4
+            vstart = battle_end(a, end)  # the fight's real end, not the end screens
             moments = M.mine(a, track, set(deck), lambda c, v: (card_weight(c, v), play_tag(c, v)),
                              (bstart, vstart), info.height)
             plays = [m for m in moments if m.kind == "play"]
@@ -137,7 +137,7 @@ class LongformDirector:
         h = int(round(WIDTH * info.height / info.width / 2)) * 2  # the game's own screen shape
         return EditDecisionList(source=str(clip), width=WIDTH, height=h, fps=FPS, shots=[],
                                 layout={"center_y": 0.5, "v": LAYOUT_VERSION},  # zoom 1.0 = whole screen
-                                encode={"crf": 20, "preset": "fast"},
+                                encode={"crf": 19, "preset": "veryfast"},
                                 look=dict(self._look) if self._look else {})
 
     # -- intro ----------------------------------------------------------------- #
@@ -257,9 +257,10 @@ class LongformDirector:
                     at = t + (m.t - a0)
                     text = pick.caption(m.tag, facts)
                     if m.kind == "phase":
-                        edl.overlays.append(Overlay("banner", at, at + 2.0, {
+                        edl.overlays.append(banner_layer(Overlay("banner", at, at + 2.0, {
                             "text": text, "y": 0.2, "color": (225, 30, 50) if m.tag == "overtime" else gfx.PURPLE,
-                            **({"icon": "elixer/elixir.png"} if m.tag == "double" else {})}))
+                            **({"icon": "elixer/elixir.png"} if m.tag == "double" else {})}),
+                            (self.tpl or {}).get("clips", {}).get("banner"), pick.font(), edl.width, self.s))
                     else:
                         edl.overlays.append(Overlay("text", at, at + 2.0, {**pick.style(m.tag), "text": text,
                                                                            "size": 110, "y": 0.22, "max_width": 960}))

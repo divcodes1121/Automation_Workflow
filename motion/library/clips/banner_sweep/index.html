@@ -1,0 +1,102 @@
+<!doctype html>
+<!--
+  banner_sweep - phase banner (DOUBLE ELIXIR / OVERTIME ...) as a sweeping ribbon (renderer bridge).
+  The ribbon WIPES in from the left on a whip curve, the caps cut on and settle their tracking, one
+  sheen passes across (the single signature device), the hold drifts, and the exit is quicker than
+  the entrance. The colour stays semantic (game colour from the director); the type is the theme's.
+
+  props: text, color ([r,g,b]), font_url, icon_url (optional), angle, size
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #wrap { position: absolute; left: 50%; top: 50%; filter: drop-shadow(10px 14px 0 rgba(0,0,0,0.45)); }
+  #reveal { position: absolute; inset: -40px -10px; padding: 40px 10px; }
+  #rib { position: relative; overflow: hidden; }
+  #edge, #fill { position: absolute; inset: 0; }
+  #sheen { position: absolute; top: -20%; bottom: -20%; width: 18%; left: 0;
+           background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.55), rgba(255,255,255,0));
+           transform: skewX(-20deg); visibility: hidden; }
+  #txt { position: absolute; left: 0; right: 0; top: 50%; text-align: center; white-space: nowrap;
+         font-family: Ban, Impact, sans-serif; line-height: 1; color: #fff; visibility: hidden;
+         -webkit-text-stroke: var(--stroke) #101018; paint-order: stroke fill; }
+  #icon { position: absolute; top: 50%; visibility: hidden; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="reveal"><div id="rib"><div id="edge"></div><div id="fill"></div><div id="sheen"></div></div>
+  <img id="icon"><div id="txt"></div></div></div>
+<script src="gsap.min.js"></script>
+<script src="motion-kit.js"></script>
+<script>
+(function () {
+  const P = window.__props || {};
+  const M = window.__MOTION || { width: 1080, height: 400, duration: 1.6, fps: 60 };
+  const col = P.color || [190, 70, 255];
+  const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const $ = (id) => document.getElementById(id);
+  const wrap = $("wrap"), rib = $("rib"), edge = $("edge"), fill = $("fill"), sheen = $("sheen"),
+        txt = $("txt"), icon = $("icon");
+  const st = document.createElement("style");
+  st.textContent = P.font_url ? `@font-face { font-family: Ban; src: url("${P.font_url}"); }` : "";
+  document.head.appendChild(st);
+  const imgReady = P.icon_url ? new Promise((ok) => { icon.onload = ok; icon.onerror = ok; icon.src = P.icon_url; }) : null;
+  window.__ready = Promise.all([document.fonts.load("100px Ban").catch(() => null), imgReady]).then(build);
+
+  function build() {
+    const { C, F, spring, cut } = MotionKit;
+    const W = Math.min(M.width * 1.02, 1100), H = Math.round(M.height * 0.42), slant = Math.round(H * 0.36);
+    Object.assign(wrap.style, { width: W + "px", height: H + "px", marginLeft: (-W / 2) + "px", marginTop: (-H / 2) + "px" });
+    Object.assign(rib.style, { width: W + "px", height: H + "px" });
+    const poly = (i) => `polygon(${slant + i}px ${i}px, ${W - i}px ${i}px, ${W - slant - i}px ${H - i}px, ${i}px ${H - i}px)`;
+    Object.assign(edge.style, { background: "#ffffff", clipPath: poly(0) });
+    Object.assign(fill.style, { background: `linear-gradient(180deg, ${rgb(col.map((c) => Math.min(255, c + 40)))} 0%, ${rgb(col)} 55%, ${rgb(col.map((c) => c * 0.7))} 100%)`,
+                                clipPath: poly(8) });
+    sheen.style.clipPath = "none";
+    txt.textContent = (P.text || "DOUBLE ELIXIR").toUpperCase();
+    let size = P.size || Math.round(H * 0.62);
+    txt.style.fontSize = size + "px";
+    const room = W - 2 * slant - (P.icon_url ? H * 0.9 : 0);
+    for (let k = 0; k < 12 && txt.scrollWidth > 0; k++) {
+      const r = document.createRange(); r.selectNodeContents(txt);
+      if (r.getBoundingClientRect().width <= room) break;
+      size = Math.round(size * 0.92); txt.style.fontSize = size + "px";
+    }
+    txt.style.setProperty("--stroke", Math.max(5, Math.round(size * 0.09)) + "px");
+    txt.style.marginTop = (-size * 0.52) + "px";
+    if (P.icon_url) {
+      const ih = Math.round(H * 0.95);
+      Object.assign(icon.style, { height: ih + "px", left: (slant * 0.55) + "px", marginTop: (-ih / 2) + "px" });
+      txt.style.paddingLeft = (H * 0.8) + "px";
+    }
+    gsap.set(wrap, { rotation: P.angle ?? -4, transformOrigin: "50% 50%" });
+
+    const tl = gsap.timeline({ paused: true });
+    // the ribbon wipes in left -> right (hang, snap, hang)
+    tl.fromTo("#reveal", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: F(14), ease: C.whip }, 0);
+    tl.fromTo(wrap, { x: -40 }, { x: 0, duration: F(22), ease: C.land }, 0);
+    // caps cut on as the ribbon passes, tracking settles
+    cut(tl, txt, F(6));
+    tl.fromTo(txt, { letterSpacing: "0.12em" }, { letterSpacing: "0.02em", duration: F(30), ease: C.heavy }, F(6));
+    if (P.icon_url) {
+      const sp = spring({ response: 0.3, damping: 0.55 });
+      cut(tl, icon, F(4));
+      tl.fromTo(icon, { scale: 0.2, rotation: -25 }, { scale: 1, rotation: 0, duration: sp.duration, ease: sp.ease }, F(4));
+    }
+    // one sheen pass (signature device)
+    cut(tl, sheen, F(16));
+    tl.fromTo(sheen, { x: -0.25 * W }, { x: 1.15 * W, duration: F(26), ease: C.heavy }, F(16));
+    cut(tl, sheen, F(43), false);
+    // hold drifts; exit is quicker and accelerates out to the right
+    const out = Math.max(0.5, M.duration - 0.24);
+    tl.to(wrap, { x: -14, duration: Math.max(0.1, out - F(22)), ease: C.drift }, F(22));
+    tl.to(wrap, { x: M.width * 1.25, duration: 0.24, ease: C.leave }, out);
+    window.__timelines = { root: tl };
+    tl.totalTime(0, false);
+  }
+})();
+</script>
+</body>
+</html>

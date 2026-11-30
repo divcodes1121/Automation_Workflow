@@ -49,6 +49,24 @@ class OverlayRenderer:
             self._cache[key] = build()
         return self._cache[key]
 
+    def prepare(self, overlays: list[Overlay], fps: int, log=print) -> None:
+        """Render every `clip` overlay up front (cached by content), so a broken page fails
+        before the frame loop instead of mid-render."""
+        self._clip_fps = fps
+        for i, ov in enumerate(overlays):
+            if ov.kind == "clip":
+                self._clip(i, ov, log)
+
+    def _clip(self, i: int, ov: Overlay, log=print):
+        from motion import clips
+
+        k = ("clip", i)
+        if k not in self._cache:
+            fps = getattr(self, "_clip_fps", self.s.fps)
+            folder = clips.ensure(ov.params, self.w, self.h, fps, ov.end - ov.start, self.s, log)
+            self._cache[k] = clips.ClipFrames(folder)
+        return self._cache[k]
+
     def draw(self, frame: np.ndarray, overlays: list[Overlay], t: float, total: float,
              src_t: float | None = None) -> None:
         self._src_t = src_t
@@ -77,6 +95,14 @@ class OverlayRenderer:
                       1.0, 0, min(1, lt / 0.2) * _exit(ov, lt))
 
     # -- kinds --------------------------------------------------------------- #
+
+    def _draw_clip(self, frame, ov, lt, i, *_):
+        """A frame of an externally rendered clip (motion/clips.py), centred at (x, y).
+        The clip owns its own entrance/exit; `opacity` and `scale` are plain multipliers."""
+        p = ov.params
+        spr = self._clip(i, ov).at(lt)
+        graphics.blit(frame, spr, p.get("x", 0.5) * self.w, p.get("y", 0.5) * self.h,
+                      p.get("scale", 1.0), p.get("angle", 0.0), p.get("opacity", 1.0))
 
     def _text_sprite(self, i: int, p: dict, text: str | None = None):
         text = text if text is not None else p["text"]

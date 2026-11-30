@@ -222,6 +222,8 @@ class Picker:
         kind, what, params = self._rotate(f"sfx:{role}", opts)
         if kind == "synth" and "seed" in params:  # seeds make synth variety unlimited
             params = {**params, "seed": params["seed"] + self._count[f"sfx:{role}"] * 13}
+        if kind == "file" and spec.get("align"):  # land the transient / peak on the cue, not the file start
+            params = {"align": spec["align"]}
         return what, dict(params)
 
 

@@ -151,7 +151,12 @@ cached in motion/cache/voice by sha1(engine|voice|ref|text|emotion), so re-plans
 ## Honesty rules (non-negotiable, inherited from the publisher)
 - Never claim a win/outcome in text (winner is not detected). Hooks state rules or facts:
   "SUDDEN DEATH / NEXT TOWER WINS" only when overtime was really reached.
-- Never pop a card the analyzer flagged `needs_review`; only cards in the reconstructed PLAYER deck.
+- Never pop a card the analyzer flagged `needs_review` UNLESS it is corroborated: played >= 2
+  times in that match, or confirmed unflagged in another match of the same session
+  (`display_deck(analysis, session)`; `direct_file` loads `<name>_game_*` siblings). Flags mostly
+  come from GREYED-OUT hand art (short on elixir). Verified 2026-11-30 on 1LgPqma1me8: match 1
+  hid Mini P.E.K.K.A + Elixir Collector (played 3x/5x) -> a 6-card deck reveal; deck is always 8.
+  Only cards in the reconstructed PLAYER deck; transient misreads (e.g. "evo musketeer") never show.
 - Opponent deck on re-encodes can mirror the player's cards; do not name opponent cards unless verified.
 - Opponent elixir tag ("OPPONENT: 0 ELIXIR") only from the analyzer's elixir reading.
 
@@ -167,6 +172,60 @@ cached in motion/cache/voice by sha1(engine|voice|ref|text|emotion), so re-plans
 - Captions must survive the Shorts UI: keep text inside y 0.10-0.80 and away from the right-edge
   buttons. The bottom ~15% is covered by title/channel.
 
+## Harmony: beat lock, hit-on-the-frame sound, theme-matched hooks
+
+- **Beat lock (replay + speedrun):** the tempo is fixed up front (seeded, 132-150 bpm) and the
+  edit is cut TO it - each fast-forward lead-in is resized (staying >= 2x, never slow-mo) so every
+  moment ARRIVES on a beat, and the climax lead-in so the HIT lands on a bar line. The score is
+  composed on the same grid (`edl.music.bpm/anchor`). EDL note: `beat lock: 134.75 bpm, 8/8
+  moments on the beat, climax hit on a bar`. Impacts still land on the MEASURED motion peak
+  (honest), only arrivals are quantized. top5 still solves its tempo afterwards.
+- **Sound on the frame:** sfx roles carry `align` - `attack` (transient lands on the cue) or
+  `peak` (a whoosh's loudest 10 ms lands on the cut; transition whooshes are cued ON the cut via
+  `_sfx(..., hit=t)`). CC0 files in `assets/audio/cc0/<role>/` (from the editing-videos skill) are
+  NON-TONAL on purpose: tonal stingers would clash with the synthesized score's key, and "win"
+  stingers would claim an outcome. Risers stay synthesized (exact length to the hit).
+- **Hooks by register:** `templates.HOOK_CLIPS` maps every theme to a hook clip that matches its
+  look - `hook_glitch` (neon/arcade/electric/thermal/VHS/midnight/toxic), `hook_stamp`
+  (comic/manga/candy/tiktok/sunset), `hook_kinetic` (cinematic/luxe/ice/noir/trailer/...). 2 of
+  every 3 variants use the clip, the third keeps the classic text hook (432 + 216 of 648).
+- Colour follows the story (video-design skill): one look per video, overtime is the only turn.
+
+## Renderer bridge: clips from any engine (`motion/clips.py`)
+
+The compositor is Python, but a moment of the edit can be drawn by ANY renderer. Overlay kind
+`clip` = a short transparent animation rendered once to RGBA PNG frames at the edit's fps,
+cached by content in `motion/cache/clips/<key>/`, and blitted on the same time-map as
+everything else. The EDL stores only the spec, so edits stay data.
+
+| engine | What runs | Contract |
+|---|---|---|
+| `html` | a page in headless Chrome/Edge (`motion/bridge/render_html.mjs`, Node + puppeteer-core, uses the installed browser) | seekable: `window.__seek(t)`, or `window.__timelines` (GSAP / motion-kit / HyperFrames), or CSS keyframes. Gets `window.__props` + `window.__MOTION` {fps, duration, width, height}; may set `window.__ready` |
+| `command` | any CLI: Remotion (`npx remotion render ... --sequence --image-format=png`), Blender, Manim, an FFmpeg graph | leave a PNG sequence or ONE alpha video (.mov qtrle/prores 4444, .webm vp9) in `{out}`; placeholders {out} {fps} {width} {height} {duration} {frames} {props_json} {props_file} |
+
+- Clips live in `motion/library/clips/<name>/index.html` (+ their own scripts/fonts); users add
+  theirs in `motion/library/user/clips/`. Editing any file in the folder re-renders (the key
+  hashes the folder; sessions add it to the render key).
+- Props get the overlay's `word_times` (voice sync), so a clip can land type on spoken words.
+- Templates opt in per slot: a theme's `"clips": {"hook": "hook_kinetic"}`; one-off:
+  `motion.main plan ... --hook-clip hook_kinetic`. Without it every template is unchanged.
+- Preview any clip in seconds: `python -m motion.main clip hook_kinetic --props '{...}'` ->
+  contact sheet (list clips: `motion.main clip`). Setup once: `npm install` in `motion/bridge`.
+- Cost: ~13 s for a 2.5 s 1080x680 clip at 60 fps (screenshot per frame); cached forever.
+- Shipped: `hook_kinetic` (cold-open hook as kinetic type, built with the motion-designer skill's
+  motion-kit.js). Same honesty rules apply to anything a clip draws.
+
+**Installed third-party skills** (`.claude/skills/THIRD_PARTY.md`) and how they plug in:
+- `motion-designer` - curves, timing from distance, lead + uneven reactions. Author html clips
+  with its `motion-kit.js` (vendor a copy into the clip folder).
+- `kinetic-typography`, `caption-animation` - type and caption techniques -> html clips.
+- `short-form-video` - retention grammar (hook by frame 1, interrupts every 2-4s, loop seam,
+  9:16 safe box). Our captions/HUD rules above still win on the CR layout.
+- `editing-videos` - editorial judgment with sourced numbers, review checklist, 113 CC0 SFX +
+  15 CC0 music tracks (`library/`, usable as `SoundCue(path)`), CC0 HyperFrames graphics.
+Their Remotion/HyperFrames code is not run as a separate pipeline: build the piece as a clip
+and composite it here. This skill wins on anything Clash Royale specific.
+
 ## Building blocks (extend here, keep data-driven)
 - `motion/easing.py`: curves + closed-form spring (`spring(t, stiffness, damping)`).
 - `motion/camera.py`: `track_action`, `Camera.matrix`, trauma-model `shake_offset`.
@@ -178,8 +237,23 @@ cached in motion/cache/voice by sha1(engine|voice|ref|text|emotion), so re-plans
   as `SoundCue(path)`.
 - Fonts in assets/fonts: luckiest_guy (default "punch"), bangers, anton, titan_one, bungee.
 
+## Render speed (measured 2026-11-30, same 14.7 s replay segment, idle CPU)
+5.0 fps -> 9.25 fps (1.85x), SSIM 0.978 vs the old render. What mattered, in order:
+- **Frame transport, not decoding.** VP9 decodes ~400 fps in software (d3d11va only 157 - keep
+  software). The Windows pipe tops out ~230 MB/s: `FrameReader` sends YUV 4:2:0 (half of BGR) and
+  converts with cv2; BT.709 sources get `colormatrix=bt709:bt601` in FFmpeg (cv2 is BT.601) -> mean
+  1.1 / p99 3 levels from FFmpeg's own BGR.
+- **Fast-forwards:** `FrameReader(select=...)` - `_ShotSource` precomputes every source frame the
+  shot will request; FFmpeg drops the rest BEFORE conversion + pipe (pixel-identical). Keep `-t`
+  BEFORE `-i` (input limit) + `-flush_packets 1`: as an output limit it never fired once `select`
+  dropped the trailing frames, and FFmpeg decoded the rest of the match (35 s stall per moment).
+- `graphics.blit`: crop to the alpha bounding box + cv2 8-bit blend (5-6x, <=2 levels).
+- `fxlib.grade`: curves + intensity in ONE 3-channel cv2.LUT (<=1 level); `edges` glow at half res.
+- x264 `veryfast` crf 17 (shorts) / crf 19 (long-form): 2x encode, SSIM -0.002, +5% size.
+Remaining per frame: compose ~44 ms, overlays ~18 ms, decode wait ~22 ms, encode pipe ~4 ms.
+
 ## Gotchas
-- Performance: ~2-3 min for a 40s/60fps render. `--draft` for timing checks.
+- Performance: see "Render speed". `--draft` for timing checks.
 - `FrameReader` is forward-only per shot; reverse pieces use `BufferedFrames` (low count, cheap).
 - Never edit analyzer code while an analyze runs (torn lazy imports).
 - Keep code ASCII-only (cp1252 consoles).

@@ -1,0 +1,145 @@
+<!doctype html>
+<!--
+  hook_glitch - the cold-open hook as a digital decode (renderer bridge clip, engine "html").
+  Register: technical / expressive (neon, arcade, electric, thermal themes). The top line DECODES
+  from scrambled glyphs while two colour-offset copies snap home in hard steps; a scan bar sweeps
+  once; holds stay alive with rare slice displacements (position only - never a flash, never a
+  strobe). Bottom words cut on at their spoken onsets with a 2-step jitter. Exit = CRT collapse.
+
+  props: top, bottom, c0, c1 ([r,g,b]), font_url, top_y, bot_y, top_size, bot_size, angle,
+         highlight, word_times (seconds, top words then bottom words)
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #stage { position: absolute; inset: 0; }
+  .line { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap;
+          font-family: Hook, Impact, sans-serif; line-height: 1; visibility: hidden; }
+  .ink  { -webkit-text-stroke: var(--stroke) #0a0a12; paint-order: stroke fill;
+          text-shadow: 0 0.06em 0 rgba(0,0,0,0.6); }
+  .echo { -webkit-text-stroke: 0; text-shadow: none; mix-blend-mode: screen; }
+  #bot { white-space: normal; padding: 0 50px; line-height: 1.04; }
+  #scan { position: absolute; left: 0; right: 0; height: 6px; visibility: hidden; }
+  #slice { position: absolute; left: 0; right: 0; overflow: hidden; visibility: hidden; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="e1" class="line echo"></div><div id="e2" class="line echo"></div>
+  <div id="top" class="line ink"></div><div id="bot" class="line ink"></div>
+  <div id="scan"></div>
+</div>
+<script src="gsap.min.js"></script>
+<script src="motion-kit.js"></script>
+<script>
+(function () {
+  const P = window.__props || {};
+  const M = window.__MOTION || { width: 1080, height: 700, duration: 2.5, fps: 60 };
+  const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const c0 = P.c0 || [60, 225, 255], c1 = P.c1 || [255, 70, 200];
+  const topText = (P.top || "SUDDEN DEATH").toUpperCase();
+  const botText = (P.bottom || "NEXT TOWER WINS").toUpperCase();
+  const hi = new Set((P.highlight || []).map((w) => w.toUpperCase()));
+  const angle = P.angle ?? -4;
+  const W = M.width;
+  const $ = (id) => document.getElementById(id);
+  const top = $("top"), bot = $("bot"), e1 = $("e1"), e2 = $("e2"), scan = $("scan"), stage = $("stage");
+
+  const style = document.createElement("style");
+  style.textContent = P.font_url ? `@font-face { font-family: Hook; src: url("${P.font_url}"); }` : "";
+  document.head.appendChild(style);
+  window.__ready = document.fonts.load("100px Hook").catch(() => null).then(build);
+
+  // Lines = distinct line boxes. Per-letter / per-word spans have different glyph heights, so
+  // their tops are grouped within half the font size (binning tops by 8 px counted every
+  // letter of a stamped line as its own "line" and shrank the type to ~30 px).
+  function countLines(el, rects) {
+    const fs = parseFloat(getComputedStyle(el).fontSize) || 100, tops = [];
+    for (const b of rects) if (!tops.some((t) => Math.abs(t - b.top) < fs * 0.5)) tops.push(b.top);
+    return Math.max(1, tops.length);
+  }
+  function measure(el) {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const rects = [...r.getClientRects()].filter((b) => b.width > 1);
+    return { width: r.getBoundingClientRect().width, lines: countLines(el, rects) };
+  }
+  function fit(el, size, maxW, maxLines) {
+    let s = size; el.style.fontSize = s + "px";
+    for (let k = 0; k < 14; k++) {
+      const m = measure(el);
+      if (m.width <= maxW && m.lines <= maxLines) break;
+      s = Math.round(s * 0.92); el.style.fontSize = s + "px";
+    }
+    el.style.setProperty("--stroke", Math.max(6, Math.round(s * 0.09)) + "px");
+    return s;
+  }
+
+  function build() {
+    const { C, F, cut, scramble } = MotionKit;
+    for (const el of [top, e1, e2]) el.textContent = topText;
+    const words = [];
+    botText.split(/\s+/).forEach((w, i) => {
+      if (i) bot.appendChild(document.createTextNode(" "));
+      const s = document.createElement("span");
+      s.style.cssText = "display:inline-block;visibility:hidden";
+      if (hi.has(w.replace(/[^A-Z0-9]/g, ""))) s.style.color = rgb(c0);
+      s.textContent = w; bot.appendChild(s); words.push(s);
+    });
+    top.style.color = "#ffffff";
+    e1.style.color = rgb(c0); e2.style.color = rgb(c1);
+    bot.style.color = "#ffffff";
+    const ts = fit(top, P.top_size || 130, W - 40, 1);
+    for (const el of [e1, e2]) el.style.fontSize = ts + "px";
+    fit(bot, P.bot_size || 96, W - 40, 2);
+    const topY = P.top_y ?? 0.32 * M.height, botY = P.bot_y ?? 0.62 * M.height;
+    for (const el of [top, e1, e2]) { el.style.top = (topY - ts * 0.5) + "px"; }
+    bot.style.top = (botY - bot.offsetHeight / 2) + "px";
+    gsap.set([top, e1, e2, bot], { rotation: angle, transformOrigin: "50% 50%" });
+    Object.assign(scan.style, { background: rgb(c0, 0.85), boxShadow: `0 0 18px ${rgb(c0, 0.9)}` });
+
+    const nTop = topText.split(/\s+/).length;
+    const wt = Array.isArray(P.word_times) ? P.word_times : null;
+    const tTop = wt ? wt[0] : 0.0;
+    const tl = gsap.timeline({ paused: true });
+
+    // LEAD: decode. The echoes arrive first, offset, and snap home in 4 hard steps (digital, not eased)
+    cut(tl, e1, tTop); cut(tl, e2, tTop);
+    tl.fromTo(e1, { x: -26, y: 6 }, { x: 0, y: 0, duration: F(14), ease: "steps(4)" }, tTop);
+    tl.fromTo(e2, { x: 24, y: -5 }, { x: 0, y: 0, duration: F(16), ease: "steps(4)" }, tTop);
+    scramble(tl, top, tTop + F(1), 0.42, { text: topText });
+    tl.fromTo(top, { scaleX: 1.18, scaleY: 0.82 }, { scaleX: 1, scaleY: 1, duration: F(18), ease: C.land }, tTop + F(1));
+    cut(tl, e1, tTop + F(20), false); cut(tl, e2, tTop + F(20), false);
+    // one scan sweep over the whole box
+    cut(tl, scan, tTop + F(2));
+    tl.fromTo(scan, { y: -10 }, { y: M.height + 10, duration: F(26), ease: C.heavy }, tTop + F(2));
+    cut(tl, scan, tTop + F(29), false);
+
+    // REACTIONS: words cut on at their onsets, two-step jitter into place
+    cut(tl, bot, 0.3);
+    words.forEach((w, i) => {
+      const at = wt && wt[nTop + i] !== undefined ? wt[nTop + i] : 0.45 + MotionKit.react(i, 1.5);
+      tl.set(w, { visibility: "visible" }, at);
+      tl.fromTo(w, { x: (i % 2 ? 14 : -14) }, { x: 0, duration: F(6), ease: "steps(2)" }, at);
+    });
+
+    // HOLD alive: rare horizontal slice displacements (deterministic, position only)
+    const holdFrom = tTop + 0.7, holdTo = M.duration - 0.35;
+    for (let t = holdFrom, k = 0; t < holdTo; t += 0.55 + (k % 3) * 0.17, k++) {
+      const dx = (k % 2 ? 1 : -1) * (10 + (k * 7) % 12);
+      tl.to([top], { x: dx, duration: F(1), ease: "none" }, t);
+      tl.to([top], { x: 0, duration: F(1), ease: "none" }, t + F(3));
+    }
+    // EXIT: CRT collapse (vertical squash to a line), faster than the entrance
+    const out = Math.max(0, M.duration - 0.18);
+    tl.to(stage, { scaleY: 0.03, scaleX: 1.08, duration: 0.12, ease: C.leave, transformOrigin: "50% 45%" }, out);
+    tl.to(stage, { autoAlpha: 0, duration: 0.05, ease: "none" }, out + 0.12);
+
+    window.__timelines = { root: tl };
+    tl.totalTime(0, false);
+  }
+})();
+</script>
+</body>
+</html>

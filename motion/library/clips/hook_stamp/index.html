@@ -1,0 +1,155 @@
+<!doctype html>
+<!--
+  hook_stamp - the cold-open hook as stamped letters on a burst (renderer bridge clip, "html").
+  Register: comic / editorial-loud (comic book, manga, royal, film trailer themes). Each letter of
+  the top line is STAMPED down at an uneven reaction offset (a lead and its reactions, never an even
+  stagger) with a small landing kick on the stage; a starburst springs open behind the first letter
+  and turns slowly through the hold; bottom words pop on their spoken onsets. No flashes.
+
+  props: top, bottom, c0, c1 ([r,g,b]), font_url, top_y, bot_y, top_size, bot_size, angle,
+         highlight, word_times
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #stage { position: absolute; inset: 0; }
+  .line { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap;
+          font-family: Hook, Impact, sans-serif; line-height: 1; visibility: hidden; }
+  .ink  { -webkit-text-stroke: var(--stroke) #120a06; paint-order: stroke fill;
+          text-shadow: 0.05em 0.07em 0 rgba(0,0,0,0.7); }
+  #bot { white-space: normal; padding: 0 50px; line-height: 1.04; }
+  #burst { position: absolute; left: 50%; visibility: hidden; }
+  .ch { display: inline-block; visibility: hidden; }
+</style>
+</head>
+<body>
+<div id="stage"><svg id="burst" viewBox="-100 -100 200 200"><polygon id="poly"/></svg><div id="top" class="line ink"></div><div id="bot" class="line ink"></div></div>
+<script src="gsap.min.js"></script>
+<script src="motion-kit.js"></script>
+<script>
+(function () {
+  const P = window.__props || {};
+  const M = window.__MOTION || { width: 1080, height: 700, duration: 2.5, fps: 60 };
+  const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const c0 = P.c0 || [255, 214, 0], c1 = P.c1 || [255, 60, 60];
+  const topText = (P.top || "SUDDEN DEATH").toUpperCase();
+  const botText = (P.bottom || "NEXT TOWER WINS").toUpperCase();
+  const hi = new Set((P.highlight || []).map((w) => w.toUpperCase()));
+  const angle = P.angle ?? -4;
+  const W = M.width;
+  const $ = (id) => document.getElementById(id);
+  const top = $("top"), bot = $("bot"), burst = $("burst"), poly = $("poly"), stage = $("stage");
+
+  const style = document.createElement("style");
+  style.textContent = P.font_url ? `@font-face { font-family: Hook; src: url("${P.font_url}"); }` : "";
+  document.head.appendChild(style);
+  window.__ready = document.fonts.load("100px Hook").catch(() => null).then(build);
+
+  // Lines = distinct line boxes. Per-letter / per-word spans have different glyph heights, so
+  // their tops are grouped within half the font size (binning tops by 8 px counted every
+  // letter of a stamped line as its own "line" and shrank the type to ~30 px).
+  function countLines(el, rects) {
+    const fs = parseFloat(getComputedStyle(el).fontSize) || 100, tops = [];
+    for (const b of rects) if (!tops.some((t) => Math.abs(t - b.top) < fs * 0.5)) tops.push(b.top);
+    return Math.max(1, tops.length);
+  }
+  function measure(el) {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const rects = [...r.getClientRects()].filter((b) => b.width > 1);
+    return { width: r.getBoundingClientRect().width, lines: countLines(el, rects) };
+  }
+  function fit(el, size, maxW, maxLines) {
+    let s = size; el.style.fontSize = s + "px";
+    for (let k = 0; k < 14; k++) {
+      const m = measure(el);
+      if (m.width <= maxW && m.lines <= maxLines) break;
+      s = Math.round(s * 0.92); el.style.fontSize = s + "px";
+    }
+    el.style.setProperty("--stroke", Math.max(6, Math.round(s * 0.1)) + "px");
+    return s;
+  }
+  // deterministic pseudo-random in [-1, 1] (seek-safe: no Math.random)
+  const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
+
+  function build() {
+    const { C, F, react, spring, cut } = MotionKit;
+    const chars = [];
+    [...topText].forEach((ch) => {
+      if (ch === " ") { top.appendChild(document.createTextNode(" ")); return; }
+      const s = document.createElement("span"); s.className = "ch"; s.textContent = ch;
+      top.appendChild(s); chars.push(s);
+    });
+    const words = [];
+    botText.split(/\s+/).forEach((w, i) => {
+      if (i) bot.appendChild(document.createTextNode(" "));
+      const s = document.createElement("span"); s.style.cssText = "display:inline-block;visibility:hidden";
+      if (hi.has(w.replace(/[^A-Z0-9]/g, ""))) s.style.color = rgb(c0);
+      s.textContent = w; bot.appendChild(s); words.push(s);
+    });
+    top.style.color = rgb(c0); bot.style.color = "#ffffff";
+    const ts = fit(top, P.top_size || 132, W - 40, 1);
+    fit(bot, P.bot_size || 96, W - 40, 2);
+    const topY = P.top_y ?? 0.32 * M.height, botY = P.bot_y ?? 0.62 * M.height;
+    top.style.top = (topY - ts * 0.5) + "px";
+    bot.style.top = (botY - bot.offsetHeight / 2) + "px";
+    gsap.set([top, bot], { rotation: angle, transformOrigin: "50% 50%" });
+
+    // starburst behind the top line: 14 points, as wide as the type
+    const pts = [];
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2, r = i % 2 ? 62 : 100 - (i % 4 === 0 ? 6 : 0);
+      pts.push(`${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r * 0.55).toFixed(1)}`);
+    }
+    poly.setAttribute("points", pts.join(" "));
+    poly.setAttribute("fill", rgb(c1, 0.95));
+    poly.setAttribute("stroke", "#120a06"); poly.setAttribute("stroke-width", "4");
+    const bw = Math.min(W * 0.98, measure(top).width * 1.25), bh = bw * 0.62;
+    Object.assign(burst.style, { width: bw + "px", height: bh + "px", marginLeft: (-bw / 2) + "px",
+                                 top: (topY - bh / 2) + "px" });
+
+    const nTop = topText.split(/\s+/).length;
+    const wt = Array.isArray(P.word_times) ? P.word_times : null;
+    const tTop = wt ? wt[0] : 0.0;
+    const tl = gsap.timeline({ paused: true });
+    cut(tl, top, tTop);
+
+    // burst springs open under the first stamp, then turns slowly (the hold stays alive)
+    const sp = spring({ response: 0.3, damping: 0.6 });
+    cut(tl, burst, tTop);
+    tl.fromTo(burst, { scale: 0.2, rotation: -20 }, { scale: 1, rotation: 0, duration: sp.duration, ease: sp.ease }, tTop);
+    tl.to(burst, { rotation: 14, duration: Math.max(0.2, M.duration - tTop - 0.4), ease: C.drift }, tTop + sp.duration);
+
+    // LEAD + REACTIONS: letters stamp down; spacing compressed to fit ~0.5 s for any length
+    const spread = Math.min(1, 26 / Math.max(1, react(chars.length - 1) * 60));
+    chars.forEach((ch, i) => {
+      const at = tTop + react(i, spread);
+      cut(tl, ch, at);
+      tl.fromTo(ch, { scale: 2.4, rotation: rnd(i) * 14, y: -12 },
+                { scale: 1, rotation: rnd(i + 50) * 3, y: 0, duration: F(8), ease: C.land }, at);
+      if (i % 3 === 0)  // a small kick on the stage on some landings (felt, not seen)
+        tl.fromTo(stage, { y: 5 }, { y: 0, duration: F(7), ease: C.land }, at + F(7));
+    });
+
+    // bottom words pop on their onsets (spring with a little overshoot)
+    cut(tl, bot, 0.3);
+    const wp = spring({ response: 0.28, damping: 0.58 });
+    words.forEach((w, i) => {
+      const at = wt && wt[nTop + i] !== undefined ? wt[nTop + i] : 0.6 + react(i, 1.4);
+      tl.set(w, { visibility: "visible" }, at);
+      tl.fromTo(w, { scale: 0.3 }, { scale: 1, duration: wp.duration, ease: wp.ease }, at);
+    });
+
+    // EXIT: shrinks and drops away, quicker than the entrance
+    const out = Math.max(0, M.duration - 0.2);
+    tl.to(stage, { scale: 0.7, y: -60, duration: 0.2, ease: C.leave, transformOrigin: "50% 40%" }, out);
+    tl.to(stage, { autoAlpha: 0, duration: 0.07, ease: "none" }, out + 0.13);
+
+    window.__timelines = { root: tl };
+    tl.totalTime(0, false);
+  }
+})();
+</script>
+</body>
+</html>

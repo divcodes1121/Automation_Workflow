@@ -158,12 +158,14 @@ class Session:
                      "narrator": f"{tpl['timbre']} ({tpl['voice_fx']})", "output": str(out), "edl": str(edl_path)}
             try:
                 # plan again whenever the analysis, template or voice changed (not just when missing)
-                plan_key = content_key(ap, clip.name, tpl["id"], voice, "plan-v8")
+                plan_key = content_key(ap, clip.name, tpl["id"], voice, "plan-v10",
+                                       *([json.dumps(tpl["clips"], sort_keys=True)] if tpl.get("clips") else []))
                 if stale(edl_path, plan_key):
                     pr.update(f"short{j}:plan", 0.0, f"{label}: planning + narrator voice")
                     edl = director.direct(json.loads(ap.read_text(encoding="utf-8")), clip,
                                           voice=None if voice == "none" else voice,
-                                          shared_hooks=hooks_used, template=tpl)
+                                          shared_hooks=hooks_used, template=tpl,
+                                          session=[json.loads(x.read_text(encoding="utf-8")) for x in analyses])
                     if voice != "none" and any("voice disabled" in n for n in edl.notes):
                         # never ship a short without its narrator: fail it so the next run retries
                         raise RuntimeError("voice synthesis failed (" + "; ".join(
@@ -171,7 +173,7 @@ class Session:
                     edl.save(edl_path)
                     mark(edl_path, plan_key)
                 pr.update(f"short{j}:plan", 1.0)
-                render_key = content_key(edl_path)
+                render_key = content_key(edl_path, *clip_pages_digest(edl_path))
                 if not plan_only and stale(out, render_key):
                     from motion.timeline import EditDecisionList
 
@@ -230,9 +232,30 @@ def suggest_title(edl_path: Path) -> str:
     from motion.timeline import EditDecisionList
 
     edl = EditDecisionList.load(edl_path)
-    texts = [o.params.get("text", "") for o in edl.overlays if o.kind == "text" and o.start < 3.0]
+    texts = []
+    for o in edl.overlays:
+        if o.start >= 3.0:
+            continue
+        if o.kind == "text":
+            texts.append(o.params.get("text", ""))
+        elif o.kind == "clip":  # a hook drawn by an external clip keeps its words in the props
+            props = o.params.get("clip", {}).get("props", {})
+            texts += [props.get("top", ""), props.get("bottom", "")]
     hook = " ".join(t for t in texts[:2] if t).title()
     return (hook[:80] + " #Shorts") if hook else "Clash Royale #Shorts"
+
+
+def clip_pages_digest(edl_path: Path) -> list[str]:
+    """Digests of the HTML clip pages an EDL uses: editing a page must re-render the video
+    even though the EDL bytes did not change."""
+    from motion import clips
+    from motion.config import get_settings
+
+    raw = json.loads(edl_path.read_text(encoding="utf-8"))
+    pages = sorted({o["params"]["clip"]["page"] for o in raw.get("overlays", [])
+                    if o.get("kind") == "clip" and o["params"].get("clip", {}).get("engine", "html") == "html"})
+    s = get_settings()
+    return [clips._tree_digest(clips.resolve_page(p, s).parent) for p in pages]
 
 
 def content_key(*parts) -> str:

@@ -109,3 +109,10 @@ youtube_dataset/logs/
 # motion compositor caches (action tracks, stills, sfx previews) and downloaded source footage
 motion/cache/
 gameplay/downloads/
+
+# Third-party skill audio (CC0, 52 MB) - see .claude/skills/THIRD_PARTY.md
+.claude/skills/editing-videos/library/sfx/
+.claude/skills/editing-videos/library/music/
+
+# Renderer bridge (Node side): dependencies are installed by `npm install` in motion/bridge
+node_modules/

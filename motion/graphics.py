@@ -204,12 +204,24 @@ def blit(frame: np.ndarray, sprite: np.ndarray, cx: float, cy: float, scale: flo
     if fx0 >= fx1 or fy0 >= fy1:
         return
     sub = spr[fy0 - y0:fy1 - y0, fx0 - x0:fx1 - x0]
-    a = sub[..., 3:4].astype(np.float32) * (opacity / 255.0)
-    roi = frame[fy0:fy1, fx0:fx1]
+    alpha = np.ascontiguousarray(sub[..., 3])
+    # only the opaque part: big clip/text sprites are mostly transparent
+    bx, by, bw, bh = cv2.boundingRect(alpha)
+    if bw == 0 or bh == 0:
+        return
+    sub, alpha = sub[by:by + bh, bx:bx + bw], alpha[by:by + bh, bx:bx + bw]
+    fx0, fy0 = fx0 + bx, fy0 + by
+    roi = frame[fy0:fy0 + bh, fx0:fx0 + bw]
+    if opacity < 0.999:
+        alpha = cv2.convertScaleAbs(alpha, alpha=opacity)
+    # 8-bit SIMD blend (OpenCV): out = src*a/255 + dst*(255-a)/255, within 1 level of the float path
+    a3 = cv2.merge([alpha, alpha, alpha])
     rgb = roi[..., :3]
-    rgb[:] = (rgb.astype(np.float32) * (1 - a) + sub[..., :3].astype(np.float32) * a).astype(np.uint8)
+    blended = cv2.add(cv2.multiply(np.ascontiguousarray(sub[..., :3]), a3, scale=1 / 255.0),
+                      cv2.multiply(np.ascontiguousarray(rgb), cv2.bitwise_not(a3), scale=1 / 255.0))
+    rgb[:] = blended
     if frame.shape[2] == 4:  # compositing onto a sprite: alpha = union
-        roi[..., 3] = np.maximum(roi[..., 3], (a[..., 0] * 255).astype(np.uint8))
+        roi[..., 3] = np.maximum(roi[..., 3], alpha)
 
 
 def darken(frame: np.ndarray, amount: float, y0: int = 0, y1: int | None = None) -> None:

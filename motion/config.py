@@ -23,8 +23,10 @@ class MotionSettings:
     width: int = 1080            # Shorts canvas (9:16)
     height: int = 1920
     fps: int = 60                # the source is 60fps; keep the motion smooth
-    crf: int = 18
-    preset: str = "medium"
+    # x264 veryfast @ crf 17 vs medium @ crf 18, measured on a rendered Short: 2x the encode
+    # speed, SSIM -0.002 (0.9413 vs 0.9433), +5% size - and YouTube re-encodes every upload.
+    crf: int = 17
+    preset: str = "veryfast"
     sample_rate: int = 48000
     assets: Path = ROOT / "assets"
     cards_dir: Path = ROOT / "assets" / "cards"

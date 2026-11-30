@@ -72,15 +72,28 @@ def _up(img: np.ndarray, w: int, h: int) -> np.ndarray:
 
 # -- colour ------------------------------------------------------------------- #
 
+@lru_cache(maxsize=256)
+def _grade_lut3(r, g, b, contrast, k64: int) -> np.ndarray:
+    """One (1, 256, 3) LUT = the per-channel curves already mixed with the original by k
+    (a convex mix of two LUTs is still a LUT, and cannot clip)."""
+    k = k64 / 64.0
+    x = np.arange(256, dtype=np.float32)
+    chans = [k * l.astype(np.float32) + (1 - k) * x for l in _grade_luts(r, g, b, contrast)]
+    return np.clip(np.stack(chans, axis=1) + 0.5, 0, 255).astype(np.uint8).reshape(1, 256, 3)
+
+
 def grade(img, k, t, p, ctx):
     """Per-channel curves (gain, gamma, lift) + contrast + saturation: film looks."""
     r = tuple(p.get("r", (1, 1, 0)))
     g = tuple(p.get("g", (1, 1, 0)))
     b = tuple(p.get("b", (1, 1, 0)))
-    lb, lg, lr = _grade_luts(r, g, b, float(p.get("contrast", 1.0)))
-    out = cv2.merge([cv2.LUT(c, l) for c, l in zip(cv2.split(img), (lb, lg, lr))])
-    out = _sat(out, float(p.get("sat", 1.0)))
-    return _blend(img, out, k)
+    contrast, sat = float(p.get("contrast", 1.0)), float(p.get("sat", 1.0))
+    if k <= 0.001:
+        return img
+    if abs(sat - 1) < 0.01:  # the common case: ONE LUT call does curves + intensity blend
+        return cv2.LUT(img, _grade_lut3(r, g, b, contrast, int(round(min(k, 1.0) * 64))))
+    out = cv2.LUT(img, _grade_lut3(r, g, b, contrast, 64))
+    return _blend(img, _sat(out, sat), k)
 
 
 def duotone(img, k, t, p, ctx):
@@ -274,17 +287,20 @@ def edges(img, k, t, p, ctx):
     """Comic outline / neon edge glow."""
     h, w = img.shape[:2]
     s = _small(img, 2)
-    e = cv2.Canny(cv2.cvtColor(s, cv2.COLOR_BGR2GRAY), 60, 140)
-    e = cv2.dilate(e, np.ones((2, 2), np.uint8))
-    e = _up(e, w, h)
-    col = np.array(p.get("color", (0, 0, 0))[::-1], np.uint8)
+    e_small = cv2.dilate(cv2.Canny(cv2.cvtColor(s, cv2.COLOR_BGR2GRAY), 60, 140), np.ones((2, 2), np.uint8))
+    e = _up(e_small, w, h)
+    col = tuple(int(c) for c in p.get("color", (0, 0, 0))[::-1])
     out = img.copy()
-    if p.get("glow"):
-        g = cv2.GaussianBlur(e, (0, 0), 3)
-        layer = (g[..., None].astype(np.float32) / 255 * col).astype(np.uint8)
-        out = cv2.add(out, layer)
-    out[e > 0] = col
+    if p.get("glow"):  # the glow is a blur: build it at half resolution, scale it up
+        g = cv2.cvtColor(_up(cv2.GaussianBlur(e_small, (0, 0), 1.5), w, h), cv2.COLOR_GRAY2BGR)
+        out = cv2.add(out, cv2.multiply(g, col + (0,), scale=1 / 255.0))
+    out = cv2.copyTo(_solid(w, h, col), e, out)  # paint the outlines
     return _blend(img, out, k)
+
+
+@lru_cache(maxsize=8)
+def _solid(w: int, h: int, col: tuple) -> np.ndarray:
+    return np.full((h, w, 3), col, np.uint8)
 
 
 def sharpen(img, k, t, p, ctx):
