@@ -148,13 +148,32 @@ def card_name(slug: str) -> str:
 
 
 def _deck(analysis: dict[str, Any], side: str) -> list[str]:
-    """Confident card names from a reconstructed deck (flagged cards dropped)."""
+    """Confident card names from a reconstructed deck.
+
+    Player: a flagged card still counts when it was PLAYED at least twice in the match
+    (each play is its own detection; flags mostly come from greyed-out hand art when elixir
+    is short) - same rule as motion's deck display, so description and video agree.
+    Opponent: cards that are also in the player's deck are left out - on re-encoded footage
+    the opponent read can mirror the player's hand, and a genuine mirror cannot be told
+    apart, so naming them could be false.
+    """
     deck = analysis.get(f"{side}_deck") or {}
-    return [
-        card_name(c["slug"])
-        for c in deck.get("cards", [])
-        if c.get("slug") and not c.get("needs_review")
-    ]
+    plays: dict[str, int] = {}
+    for e in analysis.get("events") or []:
+        plays[e.get("card")] = plays.get(e.get("card"), 0) + 1
+    mine = {c.get("slug") for c in (analysis.get("player_deck") or {}).get("cards", [])}
+    out = []
+    for c in deck.get("cards", []):
+        slug = c.get("slug")
+        if not slug:
+            continue
+        if side == "player":
+            if c.get("needs_review") and plays.get(slug, 0) < 2:
+                continue
+        elif c.get("needs_review") or slug in mine:
+            continue
+        out.append(card_name(slug))
+    return out
 
 
 def _reached_overtime(analysis: dict[str, Any]) -> bool:
