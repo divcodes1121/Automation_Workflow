@@ -267,6 +267,26 @@ def push(a, b, p, q):
     return _paste(out, b, int(-dx * (1 - e) * w), int(-dy * (1 - e) * h))
 
 
+def whippan(a, b, p, q):
+    """A real whip pan: BOTH shots travel through frame together (no mirrored fill at the edge),
+    smeared along the move by a motion blur that follows the speed - zero at the ends, peaking
+    mid-whip (blurred at half resolution: it is a smear anyway)."""
+    h, w = a.shape[:2]
+    dx, dy = _DIRS[q.get("dir", "left")]
+    e = 0.5 - 0.5 * math.cos(math.pi * p)
+    out = np.zeros_like(a)
+    _paste(out, a, int(round(dx * e * w)), int(round(dy * e * h)))
+    _paste(out, b, int(round(-dx * (1 - e) * w)), int(round(-dy * (1 - e) * h)))
+    speed = math.sin(math.pi * p)  # derivative of e, 0..1
+    L = int(speed * 0.22 * (w if dx else h) / 2)
+    if L > 2:
+        sm = cv2.resize(out, (w // 2, h // 2), interpolation=cv2.INTER_AREA)
+        k = np.full((1, L) if dx else (L, 1), 1.0 / L, np.float32)
+        sm = cv2.filter2D(sm, -1, k, borderType=cv2.BORDER_REPLICATE)
+        out = cv2.resize(sm, (w, h), interpolation=cv2.INTER_LINEAR)
+    return out
+
+
 def slide(a, b, p, q):
     h, w = a.shape[:2]
     dx, dy = _DIRS[q.get("dir", "left")]
@@ -432,10 +452,21 @@ def glitchmix(a, b, p, q):
     return out
 
 
+def gl(a, b, p, prm):
+    """One of the 123 gl-transitions (motion/gltrans.py), on the GPU. params: {"name": ..,
+    "uniforms": {..}}. Falls back to a dissolve if no OpenGL context is available."""
+    try:
+        from motion import gltrans
+
+        return gltrans.transition(a, b, p, prm["name"], prm.get("uniforms"))
+    except Exception:
+        return dissolve(a, b, p, {})
+
+
 MIXES = {f.__name__: f for f in (
     dissolve, dip, wipe, iris, shape, clock, barn, blinds, checker, squares, noise, spiral, waves,
-    push, slide, reveal, crosszoom, spin, squeeze, split, flip, zoomin, zoomout, ripple, swirlmix,
-    blurdissolve, pixeldissolve, glitchmix)}
+    push, whippan, slide, reveal, crosszoom, spin, squeeze, split, flip, zoomin, zoomout, ripple, swirlmix,
+    blurdissolve, pixeldissolve, glitchmix, gl)}
 
 
 def mix(a: np.ndarray, b: np.ndarray, p: float, preset: dict) -> np.ndarray:

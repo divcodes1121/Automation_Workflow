@@ -116,3 +116,7 @@ gameplay/downloads/
 
 # Renderer bridge (Node side): dependencies are installed by `npm install` in motion/bridge
 node_modules/
+
+# Studio media (footage, references, music, outputs) - only the README is tracked
+studio/*
+!studio/README.md

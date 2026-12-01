@@ -1,0 +1,745 @@
+{
+ "_doc": "CapCut/VN-style templates for `motion.main template`. A template is SLOTS timed in BEATS (the song decides the seconds), each with a speed mode, zoom, effects, a transition and optional text. `drop_slot` = the slot the song's drop lands on (the music window is chosen so it does). `intro` plays once, `loop` repeats until `bars` is filled, `outro` closes. Slot modes: normal | velocity (slow-mo on the hit, accelerate out) | slowmo | fast | ramp_in (fast, braking into the next beat) | photo3d (still + 3D zoom) | teaser (the edit's best moment, slow-mo, before the drop). zoom: punch | push | drift | none. transition (into the slot): cut | flash | theme | gl | gl:<Name> | whip | zoom | glitch | spin. fx: effect presets or @context picks. text: a key filled from --title/--subtitle/--text. Inspired-by notes come from the 2026 research (CapCut/Hooked/NemoVideo template charts, car/phonk/football edit guides) - these are original templates, not copies.",
+ "templates": [
+  {
+   "id": "velocity_hype",
+   "name": "Velocity Hype",
+   "category": "Velocity / slow-mo",
+   "inspired_by": "Velocity and slow-motion edits - the most-used CapCut template category (Hooked chart, Sep 2026)",
+   "media": "video",
+   "clips": "4-8 clips with movement",
+   "bars": 8,
+   "bpm": [
+    90,
+    170
+   ],
+   "drop_slot": 2,
+   "theme": "hyper_tiktok",
+   "look": "look_vibrant_pop",
+   "hook": {
+    "clip": "hook_stamp",
+    "text": "title",
+    "beats": 4
+   },
+   "intro": [
+    {
+     "beats": 2,
+     "mode": "normal",
+     "zoom": "push"
+    },
+    {
+     "beats": 2,
+     "mode": "ramp_in",
+     "zoom": "push",
+     "fx": [
+      "@speed"
+     ]
+    }
+   ],
+   "loop": [
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "flash",
+     "fx": [
+      "@slowmo"
+     ],
+     "shake": 0.5
+    },
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "cut",
+     "fx": [
+      "@speed"
+     ],
+     "shake": 0.3
+    },
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "gl",
+     "shake": 0.4
+    },
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "cut",
+     "fx": [
+      "@impact"
+     ],
+     "shake": 0.3
+    }
+   ],
+   "outro": [
+    {
+     "beats": 4,
+     "mode": "slowmo",
+     "zoom": "push",
+     "transition": "flash",
+     "fx": [
+      "@slowmo"
+     ]
+    }
+   ],
+   "accents": {
+    "drop": [
+     "flash_white",
+     "rgbsplit_a18_r10",
+     "@subject"
+    ],
+    "downbeat_shake": 0.35
+   }
+  },
+  {
+   "id": "photo_beat_reveal",
+   "name": "Photo Beat Reveal",
+   "category": "Photos",
+   "inspired_by": "Beat-synced photo reveals: 5-9 photos, the template handles timing, zoom and transitions (NemoVideo, May 2026)",
+   "media": "photo",
+   "clips": "5-9 photos",
+   "bars": 4,
+   "bpm": [
+    80,
+    140
+   ],
+   "drop_slot": 1,
+   "theme": "candy_pop",
+   "look": "look_vibrant_pop",
+   "hook": {
+    "clip": "hook_kinetic",
+    "text": "title",
+    "beats": 4
+   },
+   "intro": [
+    {
+     "beats": 4,
+     "mode": "photo3d",
+     "zoom": "none",
+     "transition": "cut"
+    }
+   ],
+   "loop": [
+    {
+     "beats": 1,
+     "mode": "photo3d",
+     "zoom": "punch",
+     "transition": "flash",
+     "shake": 0.25
+    },
+    {
+     "beats": 1,
+     "mode": "photo3d",
+     "zoom": "punch",
+     "transition": "cut"
+    }
+   ],
+   "outro": [
+    {
+     "beats": 2,
+     "mode": "photo3d",
+     "zoom": "push",
+     "transition": "gl:CrossZoom"
+    }
+   ],
+   "accents": {
+    "drop": [
+     "flash_white",
+     "@subject"
+    ],
+    "downbeat_shake": 0.2
+   }
+  },
+  {
+   "id": "photo_dump",
+   "name": "Photo Dump",
+   "category": "Photos",
+   "inspired_by": "Photo dumps for monthly memories and friends, 10-30 photos (template guides, 2026)",
+   "media": "photo",
+   "clips": "10-30 photos",
+   "bars": 6,
+   "bpm": [
+    90,
+    160
+   ],
+   "drop_slot": 0,
+   "theme": "dreamy_pastel",
+   "look": "look_faded_film",
+   "fx_all": [
+    "grain_film"
+   ],
+   "hook": {
+    "clip": "text",
+    "text": "title",
+    "beats": 4
+   },
+   "loop": [
+    {
+     "beats": 1,
+     "mode": "photo3d",
+     "zoom": "drift",
+     "transition": "cut"
+    },
+    {
+     "beats": 1,
+     "mode": "photo3d",
+     "zoom": "drift",
+     "transition": "cut"
+    }
+   ],
+   "accents": {
+    "downbeat_shake": 0.0
+   }
+  },
+  {
+   "id": "phonk_drift",
+   "name": "Phonk Drift",
+   "category": "Car / phonk edit",
+   "inspired_by": "Car and phonk edits: 130-160 BPM, shake on every beat drop, motion and radial blur, flash between contrasting shots (car-edit and phonk guides)",
+   "media": "video",
+   "clips": "4-8 clips: cars, motion, night",
+   "bars": 8,
+   "bpm": [
+    120,
+    170
+   ],
+   "drop_slot": 1,
+   "theme": "blood_moon",
+   "look": "look_bleach_bypass",
+   "fx_all": [
+    "vignette_deep"
+   ],
+   "hook": {
+    "clip": "hook_glitch",
+    "text": "title",
+    "beats": 4
+   },
+   "intro": [
+    {
+     "beats": 4,
+     "mode": "teaser",
+     "zoom": "push",
+     "transition": "cut",
+     "fx": [
+      "@slowmo"
+     ]
+    }
+   ],
+   "loop": [
+    {
+     "beats": 1,
+     "mode": "fast",
+     "zoom": "punch",
+     "transition": "flash",
+     "fx": [
+      "radialblur_mid"
+     ],
+     "shake": 0.7
+    },
+    {
+     "beats": 1,
+     "mode": "normal",
+     "zoom": "punch",
+     "transition": "cut",
+     "fx": [
+      "motionblur_x"
+     ],
+     "shake": 0.6
+    },
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "glitch",
+     "shake": 0.8
+    }
+   ],
+   "outro": [
+    {
+     "beats": 4,
+     "mode": "slowmo",
+     "zoom": "push",
+     "transition": "flash",
+     "fx": [
+      "@slowmo"
+     ]
+    }
+   ],
+   "accents": {
+    "drop": [
+     "flash_white",
+     "rgbsplit_a18_r10"
+    ],
+    "downbeat_shake": 0.6
+   }
+  },
+  {
+   "id": "sports_hype",
+   "name": "Sports Hype",
+   "category": "Football / sports edit",
+   "inspired_by": "Football/NFL edits: a teaser before the drop, every cut on a beat or snare, smooth slow-mo, HDR-style pop (football-edit guides)",
+   "media": "video",
+   "clips": "4-8 action clips",
+   "bars": 8,
+   "bpm": [
+    100,
+    170
+   ],
+   "drop_slot": 1,
+   "theme": "esports_clean",
+   "look": "look_crisp_contrast",
+   "fx_all": [
+    "sharpen_crisp"
+   ],
+   "hook": {
+    "clip": "hook_kinetic",
+    "text": "title",
+    "beats": 4
+   },
+   "intro": [
+    {
+     "beats": 4,
+     "mode": "teaser",
+     "zoom": "push",
+     "transition": "cut",
+     "fx": [
+      "@slowmo"
+     ],
+     "text": "subtitle"
+    }
+   ],
+   "loop": [
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "flash",
+     "shake": 0.5
+    },
+    {
+     "beats": 2,
+     "mode": "normal",
+     "zoom": "punch",
+     "transition": "whip",
+     "shake": 0.3
+    },
+    {
+     "beats": 2,
+     "mode": "slowmo",
+     "zoom": "push",
+     "transition": "cut",
+     "fx": [
+      "@slowmo"
+     ]
+    },
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "gl",
+     "shake": 0.5
+    }
+   ],
+   "accents": {
+    "drop": [
+     "flash_white",
+     "@impact"
+    ],
+    "downbeat_shake": 0.4
+   }
+  },
+  {
+   "id": "cinematic_travel",
+   "name": "Cinematic Travel",
+   "category": "Travel / vlog",
+   "inspired_by": "Cinematic travel reels: slow bar-length shots, letterbox, teal-orange grade, light leaks, one transition language",
+   "media": "any",
+   "clips": "4-8 scenic clips or photos",
+   "bars": 8,
+   "bpm": [
+    70,
+    130
+   ],
+   "drop_slot": 2,
+   "theme": "cinematic_gold",
+   "look": "look_teal_orange",
+   "letterbox": true,
+   "hook": {
+    "clip": "hook_kinetic",
+    "text": "title",
+    "beats": 8
+   },
+   "loop": [
+    {
+     "beats": 4,
+     "mode": "normal",
+     "zoom": "push",
+     "transition": "gl:fade",
+     "fx": [
+      "leak_warm"
+     ]
+    },
+    {
+     "beats": 4,
+     "mode": "slowmo",
+     "zoom": "drift",
+     "transition": "gl:fade"
+    }
+   ],
+   "accents": {
+    "downbeat_shake": 0.0
+   }
+  },
+  {
+   "id": "soft_love",
+   "name": "Soft Montage",
+   "category": "Couple / friends",
+   "inspired_by": "Couple and friendship montages - top of the CapCut use charts (Hooked, Sep 2026)",
+   "media": "any",
+   "clips": "4-10 clips or photos",
+   "bars": 8,
+   "bpm": [
+    70,
+    130
+   ],
+   "drop_slot": 1,
+   "theme": "dreamy_pastel",
+   "look": "look_pastel",
+   "fx_all": [
+    "bloom_dream"
+   ],
+   "hook": {
+    "clip": "hook_kinetic",
+    "text": "title",
+    "beats": 4
+   },
+   "loop": [
+    {
+     "beats": 2,
+     "mode": "slowmo",
+     "zoom": "drift",
+     "transition": "gl:fade"
+    },
+    {
+     "beats": 2,
+     "mode": "normal",
+     "zoom": "push",
+     "transition": "gl:CrossZoom"
+    }
+   ],
+   "accents": {
+    "drop": [
+     "@subject"
+    ],
+    "downbeat_shake": 0.0
+   }
+  },
+  {
+   "id": "glitch_hype",
+   "name": "Glitch Hype",
+   "category": "Gaming / tech",
+   "inspired_by": "High-energy glitch templates with bold text and rapid transitions for gaming and tech (CapCut template pages)",
+   "media": "video",
+   "clips": "4-8 clips",
+   "bars": 8,
+   "bpm": [
+    110,
+    170
+   ],
+   "drop_slot": 1,
+   "theme": "neon_arcade",
+   "look": "look_neon_night",
+   "hook": {
+    "clip": "hook_glitch",
+    "text": "title",
+    "beats": 4
+   },
+   "intro": [
+    {
+     "beats": 4,
+     "mode": "normal",
+     "zoom": "push",
+     "transition": "cut"
+    }
+   ],
+   "loop": [
+    {
+     "beats": 1,
+     "mode": "normal",
+     "zoom": "punch",
+     "transition": "glitch",
+     "fx": [
+      "rgbsplit_a18_r10"
+     ],
+     "shake": 0.4
+    },
+    {
+     "beats": 1,
+     "mode": "fast",
+     "zoom": "punch",
+     "transition": "cut",
+     "shake": 0.3
+    },
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "gl:GlitchMemories",
+     "shake": 0.5
+    }
+   ],
+   "accents": {
+    "drop": [
+     "flash_white",
+     "rgbsplit_a18_r10"
+    ],
+    "downbeat_shake": 0.35
+   }
+  },
+  {
+   "id": "lyric_beat",
+   "name": "Lyric Beats",
+   "category": "Text / lyrics",
+   "inspired_by": "Lyric and quote templates: big kinetic words on the beat over footage (text templates, 2026)",
+   "media": "any",
+   "clips": "3-6 clips or photos + 4 text lines",
+   "bars": 8,
+   "bpm": [
+    70,
+    160
+   ],
+   "drop_slot": 0,
+   "theme": "noir_drama",
+   "look": "look_matte_black",
+   "fx_all": [
+    "vignette_deep"
+   ],
+   "loop": [
+    {
+     "beats": 4,
+     "mode": "slowmo",
+     "zoom": "push",
+     "transition": "cut",
+     "text": "line"
+    },
+    {
+     "beats": 4,
+     "mode": "normal",
+     "zoom": "drift",
+     "transition": "flash",
+     "text": "line"
+    }
+   ],
+   "accents": {
+    "downbeat_shake": 0.0
+   }
+  },
+  {
+   "id": "big_reveal",
+   "name": "Big Reveal",
+   "category": "Before / after",
+   "inspired_by": "Dramatic reveal transitions - an action triggers the scene change into the payoff (Reels format guides, 2026)",
+   "media": "any",
+   "clips": "2+ clips: the 'before' first, then the payoff",
+   "bars": 6,
+   "bpm": [
+    80,
+    170
+   ],
+   "drop_slot": 1,
+   "theme": "sunset_hype",
+   "look": "look_golden_hour",
+   "order": "given",
+   "hook": {
+    "clip": "hook_stamp",
+    "text": "title",
+    "beats": 8
+   },
+   "intro": [
+    {
+     "beats": 8,
+     "mode": "normal",
+     "zoom": "push",
+     "transition": "cut",
+     "text": "subtitle"
+    }
+   ],
+   "loop": [
+    {
+     "beats": 2,
+     "mode": "velocity",
+     "zoom": "punch",
+     "transition": "gl:CrossZoom",
+     "shake": 0.6
+    },
+    {
+     "beats": 2,
+     "mode": "slowmo",
+     "zoom": "push",
+     "transition": "cut",
+     "fx": [
+      "@slowmo"
+     ]
+    }
+   ],
+   "accents": {
+    "drop": [
+     "flash_white",
+     "@impact",
+     "@subject"
+    ],
+    "downbeat_shake": 0.3
+   }
+  },
+  {
+   "id": "story_3d",
+   "name": "3D Story",
+   "category": "Photos",
+   "inspired_by": "3D zoom photo templates - the subject separates from the background (3D Zoom effect, template sites)",
+   "media": "photo",
+   "clips": "3-6 photos",
+   "bars": 6,
+   "bpm": [
+    60,
+    130
+   ],
+   "drop_slot": 0,
+   "theme": "emerald_luxe",
+   "look": "look_golden_hour",
+   "hook": {
+    "clip": "hook_kinetic",
+    "text": "title",
+    "beats": 8
+   },
+   "loop": [
+    {
+     "beats": 4,
+     "mode": "photo3d",
+     "zoom": "none",
+     "transition": "gl:fade"
+    }
+   ],
+   "accents": {
+    "downbeat_shake": 0.0
+   }
+  },
+  {
+   "id": "clean_cuts",
+   "name": "Clean Cuts",
+   "category": "Minimal / pro",
+   "inspired_by": "Professional minimal beat edits: hard cuts on the beat, speed ramps, no stickers - one transition language",
+   "media": "video",
+   "clips": "4-10 clips",
+   "bars": 8,
+   "bpm": [
+    80,
+    170
+   ],
+   "drop_slot": 1,
+   "theme": "esports_clean",
+   "look": "look_crisp_contrast",
+   "intro": [
+    {
+     "beats": 4,
+     "mode": "normal",
+     "zoom": "drift",
+     "transition": "cut"
+    }
+   ],
+   "loop": [
+    {
+     "beats": 2,
+     "mode": "normal",
+     "zoom": "none",
+     "transition": "cut"
+    },
+    {
+     "beats": 2,
+     "mode": "ramp_in",
+     "zoom": "none",
+     "transition": "cut"
+    }
+   ],
+   "accents": {
+    "downbeat_shake": 0.0
+   }
+  },
+  {
+   "id": "vlog_clean",
+   "name": "Clean Vlog",
+   "category": "Vlog / lifestyle",
+   "inspired_by": "Clean lifestyle vlogs: real-time shots of 1-2 bars, gentle push-ins, soft fades, natural warm grade, a small title - the edit stays out of the way of the moment",
+   "media": "any",
+   "clips": "5-15 clips or photos, in time order",
+   "bars": 8,
+   "bpm": [
+    70,
+    140
+   ],
+   "drop_slot": 2,
+   "theme": "desert_sand",
+   "look": "look_warm_gold",
+   "order": "given",
+   "hook": {
+    "clip": "hook_kinetic",
+    "text": "title",
+    "beats": 6
+   },
+   "intro": [
+    {
+     "beats": 4,
+     "mode": "normal",
+     "zoom": "push",
+     "transition": "cut"
+    },
+    {
+     "beats": 4,
+     "mode": "normal",
+     "zoom": "drift",
+     "transition": "gl:fade"
+    }
+   ],
+   "loop": [
+    {
+     "beats": 4,
+     "mode": "normal",
+     "zoom": "push",
+     "transition": "cut"
+    },
+    {
+     "beats": 2,
+     "mode": "normal",
+     "zoom": "drift",
+     "transition": "cut"
+    },
+    {
+     "beats": 2,
+     "mode": "slowmo",
+     "zoom": "push",
+     "transition": "gl:fade"
+    },
+    {
+     "beats": 4,
+     "mode": "normal",
+     "zoom": "drift",
+     "transition": "cut"
+    }
+   ],
+   "outro": [
+    {
+     "beats": 4,
+     "mode": "slowmo",
+     "zoom": "push",
+     "transition": "gl:fade"
+    }
+   ],
+   "accents": {
+    "downbeat_shake": 0.0
+   }
+  }
+ ]
+}

@@ -32,7 +32,7 @@ class VideoInfo:
 def probe(path: Path, settings: MotionSettings) -> VideoInfo:
     out = subprocess.run(
         [settings.ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     if out.returncode != 0:
         raise MediaError(f"ffprobe failed on {path}: {out.stderr.strip()}")
@@ -42,10 +42,19 @@ def probe(path: Path, settings: MotionSettings) -> VideoInfo:
         raise MediaError(f"no video stream in {path}")
     num, den = (video.get("avg_frame_rate") or "60/1").split("/")
     fps = float(num) / float(den or 1) if float(den or 1) else 60.0
+    # Phone clips are often stored landscape with a rotation flag. FFmpeg
+    # auto-rotates on decode, so report the size the decoder actually emits.
+    rot = (video.get("tags") or {}).get("rotate")
+    for side in video.get("side_data_list") or []:
+        if "rotation" in side:
+            rot = side["rotation"]
+    w, h = int(video["width"]), int(video["height"])
+    if rot is not None and round(abs(float(rot))) % 180 == 90:
+        w, h = h, w
     return VideoInfo(
         path=path,
-        width=int(video["width"]),
-        height=int(video["height"]),
+        width=w,
+        height=h,
         fps=fps,
         duration=float(data["format"]["duration"]),
         has_audio=any(s["codec_type"] == "audio" for s in data["streams"]),
@@ -62,7 +71,8 @@ class FrameReader:
 
     def __init__(self, info: VideoInfo, start: float, end: float, fps: float,
                  settings: MotionSettings, width: int | None = None, gray: bool = False,
-                 select: list[int] | None = None) -> None:
+                 select: list[int] | None = None, vf_extra: str | None = None,
+                 vf_pre: str | None = None) -> None:
         """``select``: the only frame indices (on this reader's grid, from ``start``) that will
         be asked for. FFmpeg still decodes everything (VP9 decodes ~400 fps here) but drops the
         rest BEFORE the colour conversion and the pipe - a 14x fast-forward then moves 1 frame
@@ -79,7 +89,8 @@ class FrameReader:
         # cv2 uses (colormatrix, in YUV) - mean 1.1 / p99 3 levels from FFmpeg's own BGR.
         self._yuv = not gray and self.w % 2 == 0 and self.h % 2 == 0
         self._size = self.w * self.h * 3 // 2 if self._yuv else self.w * self.h * self.channels
-        vf = f"fps={fps}"
+        # vf_pre runs on the SOURCE frames before resampling (vidstab transforms are per source frame)
+        vf = (f"{vf_pre}," if vf_pre else "") + f"fps={fps}" + (f",{vf_extra}" if vf_extra else "")  # e.g. a lut3d grade
         self._sel: list[int] | None = None
         # passthrough ALWAYS: the fps filter already sets the rate; the default (cfr) output
         # duplicated the first frame once -t became an input option (every frame 1 late).
@@ -110,6 +121,7 @@ class FrameReader:
         buf = self._proc.stdout.read(self._size)
         if len(buf) < self._size:
             return False
+        self._prev = self._frame  # every read allocates a new array: no copy needed
         if self._yuv:
             self._frame = cv2.cvtColor(np.frombuffer(buf, np.uint8).reshape(self.h * 3 // 2, self.w),
                                        cv2.COLOR_YUV2BGR_I420)
@@ -130,6 +142,26 @@ class FrameReader:
             if not self._read():
                 raise MediaError(f"could not decode frame at {t:.2f}s")
         return self._frame
+
+    def frame_blend(self, t: float) -> np.ndarray:
+        """The frame AT time t, blended from its two neighbours by the fractional position.
+        Nearest-frame sampling at non-integer speeds (1.1x, 1.18x...) steps 2-3-2-2-3 source
+        frames per output frame - visible judder (measured: cadence jitter 0.07 -> 0.40 on the
+        smoothest clip). On a 60 fps (flow-interpolated) source the neighbours are 1/60 s apart,
+        so the blend is even motion, not a ghost."""
+        if self._sel is not None:
+            return self.frame_at(t)
+        pos = max(0.0, (t - self.start) * self.fps)
+        i0 = int(np.floor(pos))
+        w = pos - i0
+        if w < 0.12 or w > 0.88:
+            return self.frame_at(t)
+        while self._index < i0 + 1:
+            if not self._read():
+                return self._frame
+        if self._index != i0 + 1 or getattr(self, "_prev", None) is None:
+            return self._frame
+        return cv2.addWeighted(self._prev, 1.0 - w, self._frame, w, 0)
 
     def frames(self):
         while self._read():

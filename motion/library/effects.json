@@ -9263,6 +9263,133 @@
 "finish"
 ]
 },
+"subject_blur": {
+"fx": "subject_pop",
+"params": {
+"mode": "blur"
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_mono": {
+"fx": "subject_pop",
+"params": {
+"mode": "mono"
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_dim": {
+"fx": "subject_pop",
+"params": {
+"mode": "dim"
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_white": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+255,
+255
+]
+},
+"intensity": 0.9,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_gold": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+210,
+60
+]
+},
+"intensity": 0.9,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_cyan": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+0,
+235,
+255
+]
+},
+"intensity": 0.9,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_pink": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+80,
+190
+]
+},
+"intensity": 0.9,
+"contexts": [
+"subject"
+]
+},
+"zoom3d_in": {
+"fx": "zoom3d",
+"params": {
+"dir": "in",
+"zoom": 0.22,
+"dur": 2.0
+},
+"intensity": 1.0,
+"contexts": [
+"still3d"
+]
+},
+"zoom3d_out": {
+"fx": "zoom3d",
+"params": {
+"dir": "out",
+"zoom": 0.2,
+"dur": 2.0
+},
+"intensity": 1.0,
+"contexts": [
+"still3d"
+]
+},
+"zoom3d_pan": {
+"fx": "zoom3d",
+"params": {
+"dir": "in",
+"zoom": 0.12,
+"pan": 0.04,
+"dur": 2.0
+},
+"intensity": 1.0,
+"contexts": [
+"still3d"
+]
+},
 "duo_ink_white__lo": {
 "fx": "duotone",
 "params": {
@@ -24092,6 +24219,260 @@
 "finish",
 "slowmo"
 ]
+},
+"subject_blur__lo": {
+"fx": "subject_pop",
+"params": {
+"mode": "blur"
+},
+"intensity": 0.55,
+"contexts": [
+"subject"
+]
+},
+"subject_blur__hi": {
+"fx": "subject_pop",
+"params": {
+"mode": "blur"
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_mono__lo": {
+"fx": "subject_pop",
+"params": {
+"mode": "mono"
+},
+"intensity": 0.55,
+"contexts": [
+"subject"
+]
+},
+"subject_mono__hi": {
+"fx": "subject_pop",
+"params": {
+"mode": "mono"
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_dim__lo": {
+"fx": "subject_pop",
+"params": {
+"mode": "dim"
+},
+"intensity": 0.55,
+"contexts": [
+"subject"
+]
+},
+"subject_dim__hi": {
+"fx": "subject_pop",
+"params": {
+"mode": "dim"
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_white__lo": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+255,
+255
+]
+},
+"intensity": 0.495,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_white__hi": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+255,
+255
+]
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_gold__lo": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+210,
+60
+]
+},
+"intensity": 0.495,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_gold__hi": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+210,
+60
+]
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_cyan__lo": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+0,
+235,
+255
+]
+},
+"intensity": 0.495,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_cyan__hi": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+0,
+235,
+255
+]
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_pink__lo": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+80,
+190
+]
+},
+"intensity": 0.495,
+"contexts": [
+"subject"
+]
+},
+"subject_glow_pink__hi": {
+"fx": "subject_pop",
+"params": {
+"mode": "glow",
+"color": [
+255,
+80,
+190
+]
+},
+"intensity": 1.0,
+"contexts": [
+"subject"
+]
+},
+"zoom3d_in__lo": {
+"fx": "zoom3d",
+"params": {
+"dir": "in",
+"zoom": 0.22,
+"dur": 2.0
+},
+"intensity": 0.55,
+"contexts": [
+"still3d"
+]
+},
+"zoom3d_in__hi": {
+"fx": "zoom3d",
+"params": {
+"dir": "in",
+"zoom": 0.22,
+"dur": 2.0
+},
+"intensity": 1.0,
+"contexts": [
+"still3d"
+]
+},
+"zoom3d_out__lo": {
+"fx": "zoom3d",
+"params": {
+"dir": "out",
+"zoom": 0.2,
+"dur": 2.0
+},
+"intensity": 0.55,
+"contexts": [
+"still3d"
+]
+},
+"zoom3d_out__hi": {
+"fx": "zoom3d",
+"params": {
+"dir": "out",
+"zoom": 0.2,
+"dur": 2.0
+},
+"intensity": 1.0,
+"contexts": [
+"still3d"
+]
+},
+"zoom3d_pan__lo": {
+"fx": "zoom3d",
+"params": {
+"dir": "in",
+"zoom": 0.12,
+"pan": 0.04,
+"dur": 2.0
+},
+"intensity": 0.55,
+"contexts": [
+"still3d"
+]
+},
+"zoom3d_pan__hi": {
+"fx": "zoom3d",
+"params": {
+"dir": "in",
+"zoom": 0.12,
+"pan": 0.04,
+"dur": 2.0
+},
+"intensity": 1.0,
+"contexts": [
+"still3d"
+]
 }
 },
 "by_context": {
@@ -27804,6 +28185,40 @@
 "speedlines_sky__hi",
 "speedlines_sky_110__lo",
 "speedlines_sky_110__hi"
+],
+"subject": [
+"subject_blur",
+"subject_mono",
+"subject_dim",
+"subject_glow_white",
+"subject_glow_gold",
+"subject_glow_cyan",
+"subject_glow_pink",
+"subject_blur__lo",
+"subject_blur__hi",
+"subject_mono__lo",
+"subject_mono__hi",
+"subject_dim__lo",
+"subject_dim__hi",
+"subject_glow_white__lo",
+"subject_glow_white__hi",
+"subject_glow_gold__lo",
+"subject_glow_gold__hi",
+"subject_glow_cyan__lo",
+"subject_glow_cyan__hi",
+"subject_glow_pink__lo",
+"subject_glow_pink__hi"
+],
+"still3d": [
+"zoom3d_in",
+"zoom3d_out",
+"zoom3d_pan",
+"zoom3d_in__lo",
+"zoom3d_in__hi",
+"zoom3d_out__lo",
+"zoom3d_out__hi",
+"zoom3d_pan__lo",
+"zoom3d_pan__hi"
 ]
 }
 }

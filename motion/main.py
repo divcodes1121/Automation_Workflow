@@ -11,12 +11,19 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Optional
 
 import typer
 
 from motion.config import get_settings
+
+for _stream in (sys.stdout, sys.stderr):  # file names with emoji must not crash a cp1252 console
+    try:
+        _stream.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
 
 app = typer.Typer(add_completion=False, help="Motion-graphics editor for Clash Royale Shorts.")
 
@@ -238,7 +245,7 @@ def gallery(clip: Optional[Path] = typer.Option(None, help="A match clip to prev
 
 @app.command()
 def templates(theme: Optional[str] = typer.Option(None, help="Only this theme.")) -> None:
-    """List the template catalog (16 themes x formats x variants)."""
+    """List the template catalog (24 themes x formats x variants)."""
     from motion.templates import THEMES, catalog
 
     cat = catalog()
@@ -294,6 +301,163 @@ def clip(name: Optional[str] = typer.Argument(None, help="Clip name (library/cli
     dest = output / f"{Path(name).stem}_sheet.png"
     cv2.imwrite(str(dest), sheet)
     typer.echo(f"{len(frames)} frames in {folder}\ncontact sheet: {dest}")
+
+
+@app.command()
+def reel(clips: list[Path] = typer.Argument(..., help="Video clips (any size / fps / orientation)."),
+         song: Path = typer.Option(..., help="The track to cut to (mp3/wav/m4a)."),
+         style: str = typer.Option("velocity", help="velocity (slow-mo on the hit, ramp out) | beatcut"),
+         length: float = typer.Option(20.0, help="Seconds (snapped to whole bars)."),
+         theme: Optional[str] = typer.Option(None, help="Theme for look/fonts/transitions/hook (see `templates`)."),
+         title: Optional[str] = typer.Option(None, help="Hook text on the first two bars."),
+         subtitle: Optional[str] = typer.Option(None, help="Second hook line."),
+         fps: int = typer.Option(30, help="30 = Instagram/TikTok standard; 60 for extra-smooth."),
+         keep_audio: float = typer.Option(0.0, help="Clip sound under the song (0 = song only)."),
+         lut: Optional[Path] = typer.Option(None, help="A .cube LUT graded onto the clips (under all text)."),
+         output: Optional[Path] = typer.Option(None, "-o"),
+         plan_only: bool = typer.Option(False, help="Write the EDL only (check it with `stills`).")) -> None:
+    """Instagram Reel / TikTok: any clips + a song -> a beat-cut 9:16 edit."""
+    import zlib as _z
+
+    from motion.compositor import Compositor
+    from motion.reel import analyze_song, direct_reel, prep_clips
+    from motion.templates import THEMES, catalog
+
+    s = get_settings()
+    th = theme or list(THEMES)[_z.crc32(song.stem.encode()) % len(THEMES)]
+    tpl = catalog().get(f"{th}.replay.1")
+    if tpl is None:
+        typer.echo(f"unknown theme {th!r}; see `python -m motion.main templates`")
+        raise typer.Exit(2)
+    prep = prep_clips([c.resolve() for c in clips], s, fps=fps, log=typer.echo, lut=lut.resolve() if lut else None)
+    sg = analyze_song(song.resolve())
+    typer.echo(f"song: {sg.bpm:.1f} bpm, {len(sg.beats)} beats, drop "
+               f"{f'{sg.drop:.1f}s' if sg.drop else 'none'} | theme {tpl['name']}")
+    edl = direct_reel(prep, sg, style=style, length=length, template=tpl, title=title, subtitle=subtitle,
+                      keep_audio=keep_audio, fps=fps, settings=s)
+    out = output or s.output_dir / "reels" / f"{song.stem}_{style}.mp4"
+    edl_path = edl.save(out.with_suffix(".edl.json"))
+    for n in edl.notes:
+        typer.echo(f"  {n}")
+    typer.echo(f"EDL: {edl_path} ({edl.duration:.1f}s)")
+    if not plan_only:
+        res = Compositor(s).render(edl, Path(edl.source), out)
+        typer.echo(f"reel: {out} ({res['frames']} frames, {res['elapsed']:.0f}s)")
+
+
+@app.command()
+def caption(video: Path = typer.Argument(..., help="Any video with speech."),
+            style: str = typer.Option("karaoke", help="karaoke (active word lights up) | pop | bold"),
+            model: str = typer.Option("small", help="Whisper model: tiny | base | small | medium"),
+            language: Optional[str] = typer.Option(None, help="e.g. en, hi (default: detect)."),
+            theme: Optional[str] = typer.Option(None, help="Theme for font + accent colour."),
+            y: float = typer.Option(0.70, help="Caption height (fraction of the frame)."),
+            output: Optional[Path] = typer.Option(None, "-o")) -> None:
+    """Auto-captions (CapCut style) burned into any video, word-timed to the speech."""
+    from motion.captions import caption_overlays, transcribe
+    from motion.compositor import Compositor
+    from motion.media import probe
+    from motion.templates import catalog
+    from motion.timeline import EditDecisionList, Piece, Shot
+
+    s = get_settings()
+    info = probe(video.resolve(), s)
+    words = transcribe(video.resolve(), s, model=model, language=language, log=typer.echo)
+    tpl = catalog().get(f"{theme}.replay.1") if theme else None
+    font = (tpl or {}).get("fonts", ["punch"])[0]
+    accent = tuple((tpl or {}).get("palette", [(255, 214, 0)])[0])
+    w, h = info.width - info.width % 2, info.height - info.height % 2
+    edl = EditDecisionList(source=str(video.resolve()), width=w, height=h, fps=int(round(info.fps)),
+                           shots=[Shot(pieces=[Piece(0.0, info.duration, info.duration)], label="captioned")],
+                           layout={"center_y": 0.5})
+    edl.overlays = caption_overlays(words, style=style, color=accent, font=font, y=y,
+                                    size=int(92 * w / 1080))
+    out = output or video.with_name(f"{video.stem}.captioned.mp4")
+    typer.echo(f"{len(words)} words -> {len(edl.overlays)} captions")
+    res = Compositor(s).render(edl, video.resolve(), out)
+    typer.echo(f"captioned: {out} ({res['frames']} frames, {res['elapsed']:.0f}s)")
+
+
+@app.command("studio")
+def studio_cmd(brief: str = typer.Argument("", help='What to make, e.g. "clean warm vlog, 20 seconds, title: SUNDAY IN GOA".'),
+               reference: Optional[Path] = typer.Option(None, help="An example edit to copy (default: the newest file in studio/reference/newest/)."),
+               song: Optional[Path] = typer.Option(None, help="The song (default: studio/music/)."),
+               template: Optional[str] = typer.Option(None, help="A built-in template id or a style learned earlier."),
+               fps: int = typer.Option(30),
+               dry_run: bool = typer.Option(False, help="Only show how the brief was understood.")) -> None:
+    """Drop footage in studio/input, describe the edit, get a finished reel in studio/output."""
+    from motion import studio
+
+    studio.init()
+    if dry_run or not brief:
+        typer.echo(json.dumps(studio.parse_brief(brief), indent=1))
+        typer.echo(f"folders: {studio.STUDIO}")
+        return
+    rep = studio.run(brief, reference=reference, song=song, template=template, fps=fps, log=typer.echo)
+    typer.echo(json.dumps({k: v for k, v in rep.items() if k != "notes"}, indent=1))
+
+
+@app.command("template-list")
+def template_list() -> None:
+    """The CapCut/VN-style templates (slots, beats, what each is modelled on)."""
+    from motion.reel_templates import _slots, templates
+
+    for t in templates().values():
+        sl = _slots(t, 4 * t.get("bars", 8))
+        typer.echo(f"  {t['id']:18s} {t['name']:20s} {t['category']:24s} {t['clips']:38s} "
+                   f"{t.get('bars', 8)} bars, {len(sl)} slots, drop on slot {t.get('drop_slot', 0)}")
+
+
+@app.command("template")
+def template_cmd(template_id: str = typer.Argument(..., help="See `template-list`."),
+                 clips: list[Path] = typer.Argument(..., help="Clips and/or photos, in the order you want (CapCut-style)."),
+                 song: Path = typer.Option(..., help="The track (a file you have the rights to)."),
+                 title: Optional[str] = typer.Option(None), subtitle: Optional[str] = typer.Option(None),
+                 text: list[str] = typer.Option([], help="Lines for lyric/text templates (repeatable)."),
+                 bars: Optional[int] = typer.Option(None, help="Override the template length in bars."),
+                 order: Optional[str] = typer.Option(None, help="given (your order) | best (best moments)."),
+                 lut: Optional[Path] = typer.Option(None), fps: int = typer.Option(30),
+                 mute: bool = typer.Option(False, help="Export without the song (add Instagram's licensed sound in-app)."),
+                 output: Optional[Path] = typer.Option(None, "-o")) -> None:
+    """Make a reel from a CapCut/VN-style template: your clips fill its beat-timed slots."""
+    from motion.compositor import Compositor
+    from motion.reel import analyze_song, prep_clips
+    from motion.reel_templates import direct_template, templates
+
+    s = get_settings()
+    tpl = templates().get(template_id)
+    if tpl is None:
+        typer.echo(f"unknown template {template_id!r}; see `template-list`")
+        raise typer.Exit(2)
+    prep = prep_clips([c.resolve() for c in clips], s, fps=fps, log=typer.echo, lut=lut.resolve() if lut else None)
+    sg = analyze_song(song.resolve())
+    edl = direct_template(prep, sg, tpl, title=title, subtitle=subtitle, lines=text, bars=bars, fps=fps,
+                          order=order, mute=mute, settings=s)
+    out = output or s.output_dir / "reels" / f"{template_id}_{song.stem}.mp4"
+    edl.save(out.with_suffix(".edl.json"))
+    for n in edl.notes:
+        typer.echo(f"  {n}")
+    note = next((n for n in edl.notes if n.startswith("SONG SECTION")), "")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.with_suffix(".sound.txt").write_text(
+        f"Song: {song.name}\n{note}\nIf you post with the Instagram/TikTok licensed sound instead, "
+        f"pick the same song and set its start to the first time above - the cuts are on its beats.\n",
+        encoding="utf-8")
+    res = Compositor(s).render(edl, Path(edl.source), out)
+    typer.echo(f"reel: {out} ({res['frames']} frames, {res['elapsed']:.0f}s)")
+
+
+@app.command("lut-export")
+def lut_export(output: Path = typer.Option(Path("edited/luts"), "-o"),
+               preset: Optional[str] = typer.Option(None, help="One look (default: every colour look)."),
+               size: int = typer.Option(33, help="Lattice size (33 is the industry default).")) -> None:
+    """Export our colour looks as .cube LUTs (CapCut, VN, Premiere, DaVinci, FFmpeg)."""
+    from motion.luts import export_cube, looks
+
+    names = [preset] if preset else looks()
+    for n in names:
+        export_cube(n, output / f"{n}.cube", size)
+    typer.echo(f"{len(names)} LUT(s) -> {output}")
 
 
 @app.command()

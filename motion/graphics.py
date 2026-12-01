@@ -52,7 +52,7 @@ def text_sprite(settings: MotionSettings, text: str, size: int = 120, style: str
                 fill=WHITE, stroke=(0, 0, 0), stroke_w: int | None = None,
                 shadow: int = 10, glow: tuple | None = None, max_width: int | None = None,
                 highlight: dict[str, tuple] | None = None, line_gap: float = 0.08,
-                max_lines: int | None = None) -> np.ndarray:
+                max_lines: int | None = None, shadow_a: int = 170, tracking: float = 0.0) -> np.ndarray:
     """Bold outlined text (multi-line, per-word colour) -> BGRA sprite.
 
     ``max_lines`` AUTO-FITS: the size shrinks (8% steps, down to 45%) until the text wraps
@@ -60,28 +60,36 @@ def text_sprite(settings: MotionSettings, text: str, size: int = 120, style: str
     (Bungee) otherwise wrapped a 4-word hook onto 3 lines and collided with the next line.
     """
     probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
-    words = text.split()
+
+    def word_w(w: str, font, sw: int) -> float:  # tracking = extra space between letters (x size)
+        if not tracking:
+            return probe.textbbox((0, 0), w, font=font, stroke_width=sw)[2]
+        return sum(probe.textbbox((0, 0), ch, font=font)[2] for ch in w) + tracking * size * (len(w) - 1) + 2 * sw
+
+    paras =[p.split() for p in text.split("\n")]  # a newline forces a line break (stacked titles)
     start = size
     while True:
         font = _font(settings, style, size)
         sw = stroke_w if stroke_w is not None else max(4, size // 11)
-        lines: list[list[str]] = [[]]
+        lines: list[list[str]] = []
         widest = 0
-        for w in words:
-            trial = " ".join(lines[-1] + [w])
-            width = probe.textbbox((0, 0), trial, font=font, stroke_width=sw)[2]
-            widest = max(widest, probe.textbbox((0, 0), w, font=font, stroke_width=sw)[2])
-            if max_width and lines[-1] and width > max_width:
-                lines.append([w])
-            else:
-                lines[-1].append(w)
+        for para in paras:
+            lines.append([])
+            for w in para:
+                sp = probe.textbbox((0, 0), " ", font=font)[2] + int(tracking * size * 3)
+                width = sum(word_w(x, font, sw) for x in lines[-1] + [w]) + sp * len(lines[-1])
+                widest = max(widest, word_w(w, font, sw))
+                if max_width and lines[-1] and width > max_width:
+                    lines.append([w])
+                else:
+                    lines[-1].append(w)
         fits = (not max_lines or len(lines) <= max_lines) and (not max_width or widest <= max_width)
         if fits or size <= start * 0.45:
             break
         size = int(size * 0.92)
-    space = probe.textbbox((0, 0), " ", font=font)[2]
+    space = probe.textbbox((0, 0), " ", font=font)[2] + int(tracking * size * 3)  # word gap grows with tracking
     line_h = int(size * (1 + line_gap))
-    widths = [probe.textbbox((0, 0), " ".join(l), font=font, stroke_width=sw)[2] for l in lines]
+    widths = [int(sum(word_w(x, font, sw) for x in l) + space * max(0, len(l) - 1)) for l in lines]
     pad = sw + shadow + (24 if glow else 6)
     W = max(widths) + pad * 2
     H = line_h * len(lines) + pad * 2 + size // 5
@@ -95,13 +103,16 @@ def text_sprite(settings: MotionSettings, text: str, size: int = 120, style: str
         y = pad + li * line_h
         for w in line:
             col = (highlight or {}).get(w.upper().strip(".,!?"), fill)
-            ds.text((x + shadow * 0.6, y + shadow), w, font=font, fill=(0, 0, 0, 170),
-                    stroke_width=sw, stroke_fill=(0, 0, 0, 170))
-            d.text((x, y), w, font=font, fill=tuple(col) + (255,), stroke_width=sw,
-                   stroke_fill=tuple(stroke) + (255,))
-            x += probe.textbbox((0, 0), w, font=font)[2] + space
+            cx = x
+            for ch in ([w] if not tracking else list(w)):  # letter by letter when tracked
+                ds.text((cx + shadow * 0.6, y + shadow), ch, font=font, fill=(0, 0, 0, shadow_a),
+                        stroke_width=sw, stroke_fill=(0, 0, 0, shadow_a))
+                d.text((cx, y), ch, font=font, fill=tuple(col) + (255,), stroke_width=sw,
+                       stroke_fill=tuple(stroke) + (255,))
+                cx += probe.textbbox((0, 0), ch, font=font)[2] + (tracking * size if tracking else 0)
+            x += word_w(w, font, sw) + space
     if shadow:
-        img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(shadow * 0.5)))
+        img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(shadow * (0.5 if sw else 1.2))))
     if glow:
         a = layer.split()[3].filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(14))
         g = Image.new("RGBA", (W, H), tuple(glow) + (0,))

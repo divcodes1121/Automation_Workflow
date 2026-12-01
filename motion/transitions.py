@@ -187,6 +187,9 @@ def apply_half(frame: np.ndarray, kind: str, p: float, outgoing: bool, direction
     if kind == "flashdip":
         k = p if outgoing else 1 - p
         return dip(frame, 0.55 * k ** 2)
+    if kind == "fadeblack":  # an ending: ease to black (in_out sine) - or up from black when incoming
+        k = p if outgoing else 1 - p
+        return dip(frame, 0.5 - 0.5 * np.cos(np.pi * k), (0, 0, 0))
     return frame
 
 

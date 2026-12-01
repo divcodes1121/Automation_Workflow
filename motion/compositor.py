@@ -79,7 +79,21 @@ def build_audio(edl: EditDecisionList, src_audio: np.ndarray, settings: MotionSe
         if role == "voice":
             vo_spans.append((start, start + len(snd)))
     music = np.zeros((total, 2), np.float32)
-    if edl.music:
+    if edl.music.get("file"):  # a SONG (Reels): a slice of the user's track is the music bus
+        song = load_sound(Path(edl.music["file"]), settings)
+        a = int(round(float(edl.music.get("from", 0.0)) * rate))
+        part = song[a:a + total] * float(edl.music.get("gain", 1.0))
+        if edl.music.get("target_lufs") is not None:  # measured EBU R128 loudness (RMS misjudges dense mixes)
+            part *= 10 ** ((float(edl.music["target_lufs"]) - _lufs(part, rate, settings)) / 20)
+        elif edl.music.get("target_db") is not None:
+            rms_db = 20 * np.log10(_rms(part) + 1e-9)
+            part *= 10 ** ((float(edl.music["target_db"]) - rms_db) / 20)
+        fin, fout = int(0.02 * rate), int(float(edl.music.get("fade_out", 0.6)) * rate)
+        if len(part) > fin + fout:
+            part[:fin] *= np.linspace(0, 1, fin, dtype=np.float32)[:, None]
+            part[-fout:] *= np.linspace(1, 0, fout, dtype=np.float32)[:, None]
+        _place(music, part, 0)
+    elif edl.music:
         from motion.music import compose
 
         g = _rms(game) or 0.1
@@ -123,8 +137,15 @@ def build_audio(edl: EditDecisionList, src_audio: np.ndarray, settings: MotionSe
         music *= 1 - 0.7 * duck
         _ensure_intelligible(vo, game, music, vo_spans, rate)
     mix = game + music + fx + vo
+    target = edl.music.get("target_lufs")
+    if target is not None and len(mix) > rate:
+        # Reels: the WHOLE mix to the loudness target with a TRANSPARENT limiter (the tanh curve
+        # below boosts quiet material ~3 dB when the peak is just over the ceiling - measured).
+        for _ in range(2):  # a second pass wins back what limiting took
+            mix *= 10 ** ((float(target) - _lufs(mix, rate, settings)) / 20)
+            mix = _soft_limit(mix)
     peak = float(np.max(np.abs(mix))) or 1.0
-    if peak > 0.84:  # -1.5 dBFS ceiling: AAC adds inter-sample overshoot on top (measured)
+    if target is None and peak > 0.84:  # -1.5 dBFS ceiling: AAC adds inter-sample overshoot on top (measured)
         mix = np.tanh(mix * (1.4 / peak)) / np.tanh(1.4) * 0.84
     # 1 dB headroom: AAC decoding creates inter-sample overs (measured +0.1 dBFS at 0.95)
     edge = min(len(mix) // 2, int(0.012 * rate))  # click-free joins when chunks are concatenated
@@ -206,6 +227,29 @@ def _game_bed(edl: EditDecisionList, src_audio: np.ndarray, rate: int, total: in
     return mix
 
 
+def _soft_limit(x: np.ndarray, ceil: float = 0.84, knee: float = 0.6) -> np.ndarray:
+    """Untouched below ``knee``; above it, peaks are rounded into ``ceil`` (slope 1 at the knee)."""
+    a = np.abs(x)
+    over = a > knee
+    if not over.any():
+        return x
+    y = x.copy()
+    y[over] = np.sign(x[over]) * (knee + (ceil - knee) * np.tanh((a[over] - knee) / (ceil - knee)))
+    return y
+
+
+def _lufs(audio: np.ndarray, rate: int, settings: MotionSettings) -> float:
+    """Integrated loudness (EBU R128) of a stereo float buffer, measured by FFmpeg."""
+    import re
+    import subprocess
+
+    r = subprocess.run([settings.ffmpeg, "-hide_banner", "-nostats", "-f", "f32le", "-ar", str(rate), "-ac", "2",
+                        "-i", "-", "-af", "ebur128", "-f", "null", "-"], input=audio.astype(np.float32).tobytes(),
+                       capture_output=True)
+    m = re.findall(rb"I:\s+(-?[0-9.]+) LUFS", r.stderr)
+    return float(m[-1]) if m else -14.0
+
+
 def _align_offset(snd: np.ndarray, align: str | None, rate: int) -> int:
     """Samples to start a sound EARLY so its transient ('attack': first sample above 3% of the
     peak, i.e. -30 dB) or its loudest 10 ms ('peak') lands on the cue time. Hit on the frame."""
@@ -249,6 +293,8 @@ class _ShotSource:
             self._fwd = FrameReader(self.info, src_t, hi + 0.2, self.info.fps, self.s,
                                     select=self._needed(src_t))
         self._last = src_t
+        if abs(piece.speed - round(piece.speed)) > 0.02 or 0 < piece.speed < 0.98:
+            return self._fwd.frame_blend(src_t)  # non-integer speed: even motion, no 2-3-2 judder
         return self._fwd.frame_at(src_t)
 
     def _needed(self, start: float) -> list[int] | None:

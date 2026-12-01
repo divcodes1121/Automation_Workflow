@@ -70,11 +70,37 @@ class OverlayRenderer:
     def draw(self, frame: np.ndarray, overlays: list[Overlay], t: float, total: float,
              src_t: float | None = None) -> None:
         self._src_t = src_t
-        for i, ov in enumerate(overlays):
-            if ov.start <= t < ov.end:
+        active = [(i, ov) for i, ov in enumerate(overlays) if ov.start <= t < ov.end]
+        behind = [(i, ov) for i, ov in active if ov.params.get("behind")]
+        if behind:  # CapCut "text behind subject": draw these, then paste the person back over them
+            from motion import subject
+
+            orig = frame.copy()
+            mask = subject.cached_matte(self._cache.setdefault(("subject",), {}), orig, t)
+            front = []
+            for i, ov in behind:
                 fn = getattr(self, f"_draw_{ov.kind}", None)
-                if fn:
-                    fn(frame, ov, t - ov.start, i, t, total)
+                if not fn:
+                    continue
+                if not mask.any():  # nobody in this frame: just draw it
+                    front.append((i, ov))
+                    continue
+                layer = frame.copy()
+                fn(layer, ov, t - ov.start, i, t, total)
+                ink = cv2.absdiff(layer, frame).max(axis=2) > 12  # the word's own pixels
+                if ink.any() and float((mask[ink] > 0.5).mean()) > 0.4:
+                    front.append((i, ov))  # more than 40 % hidden = unreadable: keep it in front
+                    continue
+                frame[:] = layer
+            frame[:] = subject.composite(orig, frame, mask)
+            for i, ov in front:
+                getattr(self, f"_draw_{ov.kind}")(frame, ov, t - ov.start, i, t, total)
+        for i, ov in active:
+            if ov.params.get("behind"):
+                continue
+            fn = getattr(self, f"_draw_{ov.kind}", None)
+            if fn:
+                fn(frame, ov, t - ov.start, i, t, total)
 
     def _draw_clock(self, frame, ov, lt, i, *_):
         """Match-clock chip driven by the analyzer's clock readings (source time)."""
@@ -110,7 +136,9 @@ class OverlayRenderer:
             self.s, text, size=p.get("size", 120), style=p.get("style", "punch"),
             fill=tuple(p.get("color", graphics.WHITE)), glow=tuple(p["glow"]) if p.get("glow") else None,
             max_width=p.get("max_width", 940), max_lines=p.get("max_lines", 2),
-            highlight={k: tuple(v) for k, v in p.get("highlight", {}).items()}))
+            highlight={k: tuple(v) for k, v in p.get("highlight", {}).items()},
+            stroke_w=p.get("stroke"), shadow=p.get("shadow", 10), shadow_a=p.get("shadow_alpha", 170),
+            tracking=p.get("tracking", 0.0)))
 
     def _draw_text(self, frame, ov, lt, i, *_):
         p = ov.params
@@ -119,6 +147,25 @@ class OverlayRenderer:
         angle = p.get("angle", 0.0)
         anim = p.get("anim", "pop")
         out = _exit(ov, lt)
+        if anim == "fade":  # calm vlog captions: fade + a small rise, no pop
+            spr = self._text_sprite(i, p)
+            k = easing.out_cubic(min(1.0, lt / 0.35))
+            graphics.blit(frame, spr, x, y + (1 - k) * 18, 1.0, angle, k * out)
+            return
+        if anim == "karaoke":  # whole phrase on screen, the word being spoken lights up
+            words = p["text"].split()
+            wt = p.get("word_times") or [0.0] * len(words)
+            n = max(0, sum(1 for w in wt if w <= lt + 0.02) - 1)
+            key = words[n].upper().strip(".,!?;:") if words else ""
+            spr = self._sprite(("karaoke", i, n), lambda: graphics.text_sprite(
+                self.s, p["text"], size=p.get("size", 92), style=p.get("style", "punch"),
+                fill=tuple(p.get("color", graphics.WHITE)), max_width=p.get("max_width", 940),
+                max_lines=p.get("max_lines", 2), highlight={key: tuple(p.get("accent", graphics.YELLOW))}))
+            since = lt - (wt[n] if wt else 0.0)
+            pop = 1 + 0.06 * (1 - easing.out_cubic(min(1.0, since / 0.12)))
+            k_in = easing.out_back(min(1.0, lt / 0.16))
+            graphics.blit(frame, spr, x, y, max(0.01, k_in) * pop, angle, min(1.0, lt / 0.06) * out)
+            return
         if anim == "words":
             words = p["text"].split()
             wt = p.get("word_times")  # spoken-word onsets from the voice-over
@@ -143,6 +190,10 @@ class OverlayRenderer:
         elif anim == "rise":
             k = easing.out_back(lt / 0.35)
             graphics.blit(frame, spr, x, y + (1 - k) * 160, 1.0, angle, min(1, lt / 0.15) * out)
+        elif anim == "slide":  # lyric word: slides in from its side and settles (kinetic lyric edits)
+            k = easing.out_cubic(min(1.0, lt / 0.14))
+            d = -1 if p.get("from", "left") == "left" else 1
+            graphics.blit(frame, spr, x + d * (1 - k) * 0.22 * self.w, y, 1.0, angle, min(1, lt / 0.06) * out)
         else:  # pop
             k = easing.spring(lt, 260, 13)
             graphics.blit(frame, spr, x, y, max(0.0, k) * (0.8 + 0.2 * out), angle * k, out)

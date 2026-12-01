@@ -483,10 +483,59 @@ def impactframe(img, k, t, p, ctx):
     return cv2.cvtColor(bw, cv2.COLOR_GRAY2BGR)
 
 
+def subject_pop(img, k, t, p, ctx):
+    """The person stays sharp, the background changes: blur | mono | dim | glow (outline).
+    Masks come from motion/subject.py (rembg, CPU), reused for 1/15 s - people footage only."""
+    from motion import subject
+
+    mask = subject.cached_mask(ctx, img, t, p.get("model", "u2net_human_seg"))
+    mode = p.get("mode", "blur")
+    if mode == "glow":
+        edge = cv2.morphologyEx((mask > 0.5).astype(np.uint8) * 255, cv2.MORPH_GRADIENT, np.ones((9, 9), np.uint8))
+        halo = cv2.GaussianBlur(edge, (0, 0), 8).astype(np.float32) / 255.0
+        col = np.array(p.get("color", (255, 255, 255))[::-1], np.float32)
+        out = np.clip(img.astype(np.float32) + halo[..., None] * col * 1.4, 0, 255).astype(np.uint8)
+        return _blend(img, out, k)
+    if mode == "blur":
+        h, w = img.shape[:2]
+        bg = _up(cv2.GaussianBlur(_small(img, 4), (0, 0), 6), w, h)
+    elif mode == "mono":
+        bg = cv2.cvtColor(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+    else:  # dim
+        bg = cv2.convertScaleAbs(img, alpha=0.38)
+    return _blend(img, subject.composite(img, bg, mask), k)
+
+
+def zoom3d(img, k, t, p, ctx):
+    """CapCut-style 3D zoom on a still / freeze: near things magnify faster than far ones
+    (depth from Depth Anything V2 Small, computed ONCE per shot via motion/depth.py)."""
+    from motion import depth
+
+    if "depth" not in ctx:
+        try:
+            ctx["depth"] = depth.depth_map(img)
+        except depth.DepthUnavailable:
+            ctx["depth"] = None
+    d = ctx["depth"]
+    if d is None or d.shape != img.shape[:2]:
+        return img
+    dur = max(0.1, float(p.get("dur", 2.0)))
+    prog = easing_out(min(1.0, t / dur))
+    if p.get("dir") == "out":
+        prog = 1.0 - prog
+    mx, my = depth.parallax_maps(d, prog, zoom=float(p.get("zoom", 0.2)) * k, pan=float(p.get("pan", 0.0)))
+    return cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT101)
+
+
+def easing_out(x: float) -> float:
+    return 1 - (1 - x) ** 3
+
+
 EFFECTS = {f.__name__: f for f in (
     grade, duotone, colormap, drain, invert, sepia, posterize, tint, bloom, vignette, spotlight, flash, leak,
     scan_sweep, grain, scanlines, vhs, static, pixelate, edges, sharpen, soften, tiltshift, lens, wave, swirl,
-    mirror, rgbsplit, glitchblocks, radialblur, motionblur, pulse, echo, speedlines, impactframe)}
+    mirror, rgbsplit, glitchblocks, radialblur, motionblur, pulse, echo, speedlines, impactframe, subject_pop,
+    zoom3d)}
 
 
 def envelope(tau: float, start: float, end: float, attack: float, release: float) -> float:

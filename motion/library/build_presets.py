@@ -214,6 +214,18 @@ def effects() -> dict:
     add("impact_frame", "impactframe", {"invert": True}, 1.0, ("finish",))
     add("impact_frame_ink", "impactframe", {"invert": False}, 1.0, ("finish",))
 
+    # ---- subject effects (person masks, motion/subject.py). Their OWN context: templates never
+    #      run segmentation on gameplay; the Reel director uses them on people footage only.
+    for mode in ("blur", "mono", "dim"):
+        add(f"subject_{mode}", "subject_pop", {"mode": mode}, 1.0, ("subject",))
+    for cn in ("white", "gold", "cyan", "pink"):
+        add(f"subject_glow_{cn}", "subject_pop", {"mode": "glow", "color": COLORS[cn]}, 0.9, ("subject",))
+
+    # ---- 3D zoom on stills / freezes (depth model via motion/depth.py). Own context too.
+    add("zoom3d_in", "zoom3d", {"dir": "in", "zoom": 0.22, "dur": 2.0}, 1.0, ("still3d",))
+    add("zoom3d_out", "zoom3d", {"dir": "out", "zoom": 0.2, "dur": 2.0}, 1.0, ("still3d",))
+    add("zoom3d_pan", "zoom3d", {"dir": "in", "zoom": 0.12, "pan": 0.04, "dur": 2.0}, 1.0, ("still3d",))
+
     # ---- intensity tiers for everything except looks / impact frames ----
     for name, pre in list(P.items()):
         if pre["fx"] in ("grade", "impactframe"):
