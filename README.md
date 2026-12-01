@@ -7,6 +7,12 @@ system finds each match in the recording and makes **3 edited Shorts per match**
 plus **one full-screen long-form video**, each from a random template. It then
 uploads them to YouTube and shows the completion percentage as it goes.
 
+The same editor also makes **Instagram Reels / TikToks from any footage**. Put your
+clips in `studio/input/`, describe the edit in one sentence, and optionally add a
+reel to copy. The studio cuts to the song's beats and lyrics, picks the best-looking
+moments, and copies the reference's style, down to its lyric text. See
+[*Reels from any footage*](#reels-from-any-footage-the-studio-studio) below.
+
 ---
 
 ## Quick start
@@ -85,8 +91,9 @@ Re-running is cheap: each video is only remade if its input or plan changed.
   - *speedrun*: one continuous take with fast-forward
 - **Long-form:** pure gameplay, full screen. Pause → rewind → slow-motion replays, card call-outs, phase banners and a "THE FINISH" moment are all drawn on the gameplay itself. Music, game audio and on-screen text, no narrator.
 - **Library:**
-  - 1,439 effect presets
-  - 306 transitions
+  - 1,469 effect presets
+  - 306 transitions, plus 123 GPU transitions (gl-transitions)
+  - 4 HTML/GSAP motion clips (kinetic hooks, banners), rendered through headless Chrome
   - 1,646 captions, plus 12,480 card-specific captions
   - 145 voice lines
   - 420 narrator profiles
@@ -103,6 +110,37 @@ theme adds 36 templates. See `motion/library/user/README.md`.
 **Docs:**
 - Full command list and edit types: [`docs/MOTION_MANUAL.md`](docs/MOTION_MANUAL.md)
 - Editing playbook: `.claude/skills/cr-video-editor/SKILL.md`
+- What was built, where things stand, what's next: [`docs/WORKLOG.md`](docs/WORKLOG.md)
+
+---
+
+## Reels from any footage: the studio (`studio/`)
+
+```bash
+.venv\Scripts\python.exe -m motion.main studio "copy the reference, same song, keep the lighting normal, day in my life vlog, in order, title: Day in my life"
+```
+
+| Folder | What goes in it |
+|---|---|
+| `studio/input/` | Your clips and photos. Optional `captions.txt` sets the story order and per-shot captions. |
+| `studio/reference/newest/` | The one edit to copy for this video: its look, its on-screen text style, and with `same song` its soundtrack. |
+| `studio/reference/learning/` | As many reels as you like. It learns what they have in common. Use one sub-folder per style and pick it with `learn from <style>`. |
+| `studio/music/` | The song (a file you have the rights to). |
+| `studio/output/` | The finished `.mp4`, the edit (`.edl.json`), a report of every decision (`.report.json`) and which part of the song (`.sound.txt`). |
+
+**Who decides:** your brief, then the newest reference, then the learning folder, then defaults.
+
+**What it does on its own:**
+
+- **Picks footage like an editor.** Every moment is scored for sharpness, shake, exposure, whip pans and how good it looks (LAION aesthetic model). Weak clips are dropped, and each shot uses the best stretch of its clip.
+- **Cleans it up.** It reads phone rotation, stabilizes clips only where that helps, matches colour casts between clips, and makes slow motion glide with optical-flow in-between frames.
+- **Cuts to the music.** It maps beats, bars, phrases, sections, chord changes and every sung syllable and lyric line. Cuts follow bar patterns, faster where the song is busier or wordier, with a new clip on each phrase start. On the reference song, 100 % of cuts land on a beat and 81 % on a sung syllable.
+- **Uses transitions that follow the camera and the song.** A pan becomes a whip pan and a walk forward becomes a zoom-through. They go on phrase starts only, and sparingly.
+- **Copies a reference.** It copies cuts or rhythm, colour, black bars, the song, and **on-screen text** (read with OCR). A lyric reel becomes kinetic lyric words timed to the singing, spelled the way the creator wrote them. End cards and watermarks are skipped.
+- **Places words like a designer.** Words never cover a face or the shot's main object, sit on calm areas of the frame, and can go behind people with a clean cut-out.
+- **Gives a minimal, sophisticated finish by default for vlogs.** Shots last 2 or 4 beats at one steady speed, the type is refined (DM Serif Display, Poppins, Bebas Neue), it fades to black at the end, and audio is mixed to -14 LUFS.
+
+Every word the brief understands is listed in [`studio/README.md`](studio/README.md), and how each step works is in [`docs/MOTION_MANUAL.md`](docs/MOTION_MANUAL.md) section 10. The lower-level reel commands (`reel`, `template`, `caption`, `lut-export`) are in section 9.
 
 ---
 
@@ -306,6 +344,40 @@ ends on the winner banner.
 
 ## Commands
 
+All commands run from the project folder with the project venv: `.venv\Scripts\python.exe -m <module> <command> --help` shows every option.
+
+### Daily use
+
+```bash
+# Clash Royale: recording in gameplay/incoming/ -> 3 Shorts per match + long-form -> YouTube
+.venv\Scripts\python.exe -m backend.main auto --profile iphone_16_pro_max --upload --cleanup-raw
+.venv\Scripts\python.exe -m backend.main publish-preview          # the titles/descriptions it would post
+
+# Reels from any footage: clips in studio/input/, optional reference in studio/reference/newest/
+.venv\Scripts\python.exe -m motion.main studio "copy the reference, same song, keep the lighting normal, day in my life vlog, in order, title: Day in my life"
+.venv\Scripts\python.exe -m motion.main studio "..." --dry-run    # only show how the brief was read
+```
+
+### Editor (`motion.main`)
+
+| Command | What it does |
+|---|---|
+| `session <recording>` | One command: split, analyze, N Shorts per match, long-form, `session.json` (what `auto` runs) |
+| `short`, `plan`, `render` | One Short: direct and render in one go, or plan an EDL first and render it later |
+| `longform <matches_dir>` | Full-screen long-form from already split and analysed matches (`--template` picks a theme) |
+| `stills <edl>` | Single frames of an edit, for a fast visual check |
+| `studio "<brief>"` | The Reels studio: footage + one sentence (+ a reference) -> finished edit |
+| `reel <clips...> --song` | Beat-cut 9:16 reel from any clips and photos (`--style velocity\|beatcut`) |
+| `template-list`, `template <id> <clips...> --song` | CapCut/VN-style templates (13): your clips fill beat-timed slots |
+| `caption <video>` | Word-timed auto-captions burned in (karaoke, pop, bold) |
+| `lut-export` | Our colour looks as `.cube` LUTs for CapCut, VN, Premiere, DaVinci |
+| `clip [name]` | Render an HTML/GSAP motion clip (renderer bridge) and a contact sheet |
+| `gallery` | Contact sheets of every effect and transition on real gameplay |
+| `templates`, `library` | The template catalog (864) and the size of the creative library |
+| `voices`, `music-preview`, `sfx` | Audition narrator voices, the procedural score, single sounds |
+
+### Analyzer and pipeline stages
+
 Each stage is independently runnable; `auto` just chains them.
 
 ```bash
@@ -338,11 +410,22 @@ analyzer/       Computer vision (classical, no ML). Reads footage, writes JSON.
 backend/        Pipeline + editing. Reads the analyzer's JSON as plain dicts.
 asset_manager/  Standalone asset library. Editor resolves assets by symbolic
                 name (bass_thud, emoji_fire), never by filename.
-motion/         Template-driven editor for Shorts and the long-form. It reads the
-                analyzer's JSON and runs the analyzer CLI; it never imports
-                backend or analyzer.
+motion/         Template-driven editor for Shorts and the long-form, and the Reels
+                studio. It reads the analyzer's JSON and runs the analyzer CLI;
+                it never imports backend or analyzer.
+                  studio.py      brief -> reference -> learned style -> edit
+                  reference.py   reads example edits (cuts, colour, OCR text, end cards)
+                  songmap.py     song map (beats, phrases, lyrics) + cut planner
+                  quality.py     per-moment shot quality (+ aesthetic model)
+                  reel.py        clip prep (upright, reframe, stabilize, colour match, flow frames)
+                  reel_templates.py  the reel edit (windows, speed, motion transitions)
+                  subject.py     person / object cut-outs (text behind the subject)
+                  music.py       procedural music for the Clash Royale edits (not the studio)
 tts_worker/     Text-to-speech scripts that run in their own virtual
                 environments (Chatterbox, Kokoro).
+ai_worker/      Model sidecars that also run in .venv-chatterbox: depth
+                (Depth Anything V2 Small) and aesthetic score (LAION on CLIP).
+studio/         The studio's folders (media gitignored, README tracked).
 ```
 
 `auto` drives the analyzer through its CLI rather than importing it, which keeps
@@ -377,12 +460,30 @@ python -m venv .venv
 python -m analyzer.main build-templates    # one-time card template cache
 ```
 
-FFmpeg is required. If it is not on `PATH`, set both in `.env`:
+FFmpeg is required. For stabilization it must include vid.stab: check with `ffmpeg -filters | findstr vidstab`. If FFmpeg is not on `PATH`, set both in `.env`:
 
 ```
 FFMPEG_PATH=C:/path/to/ffmpeg.exe
 FFPROBE_PATH=C:/path/to/ffprobe.exe
 ```
+
+**Extra pieces for the editor, studio and Reels:**
+
+```bash
+# reading on-screen text in references (OCR). Use --no-deps: it would otherwise pull a second
+# OpenCV that breaks the headless one the project uses
+.venv/Scripts/pip install --no-deps rapidocr-onnxruntime
+.venv/Scripts/pip install pyclipper shapely six PyYAML
+
+# HTML/GSAP motion clips (needs Node.js and Chrome or Edge; set CHROME_PATH in .env if not found)
+cd motion/bridge && npm install
+```
+
+- **Pinned versions:** keep `numpy==2.4.6` and only `opencv-python-headless`. If a package pulls `opencv-python`, uninstall it and reinstall the headless one.
+- **`.venv-chatterbox`** (Python 3.11, torch and transformers) runs the narrator voice, depth, and the aesthetic score. The aesthetic head goes in `motion/cache/models/sa_0_4_vit_b_32_linear.pth` (LAION-AI/aesthetic-predictor, MIT); CLIP downloads itself on first use (~600 MB).
+- **Downloaded on first use:** Whisper, rembg and RapidOCR models.
+- **Fonts and licences:** `assets/fonts/` (OFL, with `assets/fonts/licenses/`).
+- **Third-party skills and models:** listed in `.claude/skills/THIRD_PARTY.md`.
 
 ---
 
@@ -392,6 +493,8 @@ FFPROBE_PATH=C:/path/to/ffprobe.exe
   effects. For fully edited Shorts and the long-form, use `motion.main session`
   (see above).
 - `motion/cache/` and `gameplay/downloads/` are gitignored, along with `edited/`.
+- Studio media (`studio/input`, `reference`, `music`, `output`, `templates`) is gitignored; only `studio/README.md` is tracked.
+- Reference reels you download are for private study of the style. Don't repost their footage, and use songs you have the rights to (or the platform's licensed sound, started where `.sound.txt` says).
 - Gameplay footage, the asset library and `Memes/` are gitignored (size and
   third-party licensing); everything under them is regenerable or local.
 - The narrated long-form pipeline (TTS → subtitles → thumbnail → YouTube upload)

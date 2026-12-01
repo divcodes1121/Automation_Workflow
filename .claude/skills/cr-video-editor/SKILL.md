@@ -172,6 +172,140 @@ cached in motion/cache/voice by sha1(engine|voice|ref|text|emotion), so re-plans
 - Captions must survive the Shorts UI: keep text inside y 0.10-0.80 and away from the right-edge
   buttons. The bottom ~15% is covered by title/channel.
 
+## Reels / TikTok / CapCut-style edits from ANY footage (`motion/reel.py`)
+
+`python -m motion.main reel CLIPS... --song track.mp3 [--style velocity|beatcut] [--length 20]
+[--theme X] [--title ".." --subtitle ".."] [--lut look.cube] [--fps 30] [--keep-audio 0.2]`
+- **Prep** (cached by content): every clip/photo reframed to 1080x1920 (YuNet face track - faces
+  >= 6% of frame width - else motion centroid; zero-phase smoothed), one fps, optional LUT, joined
+  into ONE source -> every existing effect/transition/clip works unchanged.
+- **Song** (librosa): beats, downbeats (bar phase with most low-band kick), energy per beat, the
+  drop (biggest 2-bar loudness rise). Window = whole bars, drop ~1/3 in. Song is the music bus
+  (`edl.music.file/from/target_db`, loudness-matched to -14.5 dB RMS ~ -13.5 LUFS).
+- **Director**: cuts on beats (every beat when loud, 2 when mid, a bar when quiet); each clip's
+  motion peak aligned to its beat; velocity = 0.32x slow-mo on the hit then accelerate (2.8x,
+  in_cubic) into the next cut; zoom punch + shake on downbeats; flash/RGB split + subject fx on the
+  drop; theme transitions and gl-transitions alternating on bar lines; title hook (theme clip).
+- **People footage** (any span reframed on faces): title drawn BEHIND the subject; drop gets a
+  `subject` preset (blur/mono/dim/glow background). **Photos** become still shots with `zoom3d`.
+- Measured: 15 s reel of 3 clips = ~45-80 s render at 30 fps; -13.4 LUFS.
+
+**CapCut/VN-style templates** (`motion/reel_templates.py`, data in `library/reel_templates.json`):
+`motion.main template-list`, `motion.main template <id> CLIPS... --song f.mp3 --title .. [--subtitle ..]
+[--text "lyric line" ...] [--order given|best] [--mute]`. A template = intro/loop/outro SLOTS in
+BEATS (modes normal|velocity|slowmo|fast|ramp_in|photo3d|teaser; zoom punch|push|drift|none;
+transition cut|flash|theme|gl|gl:<Name>|whip|zoom|glitch|spin; fx presets or @context; text keys),
+`drop_slot` (music window chosen so the song's drop lands on that slot's first beat - verified to
+the beat), look, fx_all, hook clip, accents. 12 templates modelled on the 2026 research categories
+(velocity, photo reveal, photo dump, phonk/car, sports teaser, cinematic travel, soft montage,
+glitch, lyric, big reveal, 3D story, clean cuts). Each render writes `<out>.sound.txt` with the
+SONG SECTION, so the cut matches if the user attaches Instagram/TikTok's licensed sound instead
+(`--mute` exports without music). Music policy: never download commercial songs - user-supplied
+files (their licence), CC0 tracks, or the platform's licensed sound. Loudness: reels target
+-14 LUFS measured on the WHOLE mix (EBU R128 via FFmpeg) with a transparent soft-knee limiter
+(the Shorts' tanh limiter boosts quiet material ~3 dB when the peak is just over the ceiling).
+Depth maps cached by content (`motion/cache/depth`); photo slots get no zoom punch (cache hits).
+Wireframe board (artifact): https://claude.ai/artifact/Ck8rhkNDJnzFJB9vg8gtWw - regenerate from the
+JSON when templates change.
+
+**Studio** (`motion/studio.py`, `motion/reference.py`; user guide = `studio/README.md`, generated from
+`studio.STUDIO_README` - keep it in step with parse_brief): folders `studio/input|reference/newest|
+reference/learning|music|output|templates` (media gitignored, README tracked). Precedence: brief >
+newest reference > learning folder > defaults. `motion.main studio "clean warm vlog, 20 seconds, title:
+X"` -> keyword brief reader (whole words, plural-folded, phrases weigh 3, generic "edit" ignored; looks,
+seconds, title/subtitle, in order/best moments, no music, copy/ignore the reference) -> built-in template
+OR a template LEARNED from a reference edit: PySceneDetect ContentDetector threshold 40 with flashes, 27
+for calm edits (measured on 3 reels with known cuts: 40 = precision 0.95, recall 0.77; 27 = 0.66/0.81;
+AdaptiveDetector recall <= 0.32),
+flash-pair cut cleanup, librosa bpm (exact on our renders) and shot lengths in beats, on-beat ratio,
+motion energy/trend -> speed modes, flashes (luma spikes), shake (phase-correlation jitter), zoom punch,
+letterbox, Lab colour -> Reinhard LUT clamped to tint + contrast (L shift <= 12, ratio 0.8-1.25: a
+daylight reference blew night footage to white before). Learned styles saved in studio/templates/<name>
+and reusable with `--template <name>`. Each run writes <stamp>_<template>.mp4 + .sound.txt +
+.report.json (what was understood / measured, per-clip quality, why each cut sits where it does).
+Brief `same song` = the reference's own soundtrack from 0:00 (the user supplies it; say to pick the same
+licensed sound in-app when posting). Letterboxed references are measured on the picture only (bars
+cropped), calm ones re-read at threshold 27, dissolves detected (middle frame = blend of its neighbours).
+
+**Cut to the music** (`motion/songmap.py` - NOT motion/music.py, which is the procedural score):
+beats/downbeats/phrases (4 bars)/sections (agglomerative chroma+MFCC)/chord changes (beat chroma
+distance)/energy/lyric line starts (Whisper word TIMES, no VAD - the words themselves are unreliable
+on singing) -> `plan_cuts` DP: candidate score phrase/section 1.0-1.6, lyric line 1.6, chord change
+1.4x, downbeat 1.0, beats 2/4 -0.3; shot-length cost 4*ln(d/target)^2, target = reference avg shot
+(or ~1 bar) x (1.3 - 0.6 energy), lengths in [max(0.7 s, 1 beat), min(4.5 s, 3 bars)], shot count <=
+usable clips (a repeat is merged away, never across a phrase/section cut). Cuts lead the beat by 1
+frame. Measured on the reference song: our cuts 4 ms from the beat, 100 % on beats, 78 % on bar lines,
+67 % on lyric lines; the reference editor's own cuts: 108 ms, 8 %, 0 %, 8 %. `exact cuts` copies the
+reference's cut times instead.
+
+**Quality + transitions** (`motion/quality.py`): every moment scored (sharpness, wobble, global flow =
+whip, exposure only when murky, interest); clips under 0.8 s usable are dropped and reported; each shot
+takes the best window; vid.stab per clip only when it cuts wobble >= 20 %. Transitions follow the camera
+(pan -> `whippan` mix, walk forward -> zoom-through, new section over still shots -> dissolve), weighted
+by the music (phrase/section cuts first), ~35 % of cuts (smooth) / 65 % (trendy), never the same kind
+twice in a row; `hard cuts only` = none. Typography: DM Serif Display title (cream, stacked, no
+outline) + Poppins captions (OFL, assets/fonts/licenses).
+
+**Speed from the song + harmony** (studio, story/sync modes): `_music_speeds` per shot - base 0.72x
+(quiet) .. ~1.1x (busy) from the beat energy under it, RAMP to ~1.7x over the last beat into a strong
+cut (phrase/section/lyric/chord), LAND at 0.55x easing up after a phrase/section cut
+(`reel_templates._speed_curve`, 0.1 s constant-speed steps). Source is prepped at 2x fps with DIS
+optical-flow in-between frames (`reel._midframe`, 85 ms/frame at 576 px; a plain blend ghosts) - 0 %
+repeated frames at 0.75x. Window choice also matches the clip's MOVEMENT to the music's energy
+(`quality.best_window(energy=)`). Shot matching (`reel._wb_luts`): colour cast moved half-way to the
+group's gray-world white, gains capped +-8 %, exposure untouched. Aesthetics: LAION aesthetic head on
+CLIP ViT-B/32 (`ai_worker/aesthetic_worker.py` in .venv-chatterbox) = 40 % of each moment's quality
+(scale 3.6 dull / 4.6 average / 5.6 great); it under-rates signage/text, so never alone
+(photo-composition-critic skill). Calm edits end with a 0.6 s `fadeblack`. Brief: `real speed`,
+`no colour match`, `no stabilization` turn the parts off.
+
+**Rhythm = bar patterns** (`songmap.plan_bars`, default in studio): each bar gets hold / 1 / 2+2 / 3+1 /
+2+1+1 / 1111, density = song ACTIVITY (max of loudness and VOICE density: vocal-band HPSS onsets +
+all Whisper word times, 6 syllables/s = full) x phrase lift (0.75, 1.0, 1.15, 1.45 over a 4-bar phrase),
+each cut must earn its place (score - 1.3), never the same pattern twice in a row, shots <= 7 beats.
+Whisper confidence on SINGING is low even when clear - a 0.25 floor dropped the whole sung intro and the
+edit read it as "quiet, no words" (slow). Up to 1.7 shots per usable clip (beat jump cuts alternate
+punch-in / pull-out), a phrase/section cut always brings a NEW clip (`assign_slots(must_change=)`),
+transitions budget min(35 %, 2 + 12 % of cuts). Speed 0.92 + 0.3 x activity (~1.1-1.2x), ramps only
+into phrase/section cuts. Brief `faster` / `slower` = pace 0.8 / 1.25. On the reference song: 17 shots,
+avg 1.45 s, 100 % on beats, 81 % on a sung syllable/word.
+
+**Minimal (default for vlogs; brief `minimal` / `sophisticated` / `elegant`)**: bars only hold / 1 / 2+2
+(every shot 2 or 4 beats), one global speed for the piece, one push rate (1.5 %/s) on every shot, a clip
+used twice back to back obeys the 30 % rule (wide <-> 1.32x close-up with follow; a 14 % punch reads as a
+mistake), motion transitions only on phrase starts (max 2). Non-integer speeds are sampled with
+`FrameReader.frame_blend` (neighbour blend on the 60 fps source) - nearest-frame picking judders
+(cadence jitter 0.07 -> 0.40 measured; blended = 0.07, same as the original clip).
+
+**Lyric references + text behind the subject**: RapidOCR reads a reference's on-screen text
+(`reference.text_style`: share, changes/s, cap height per width + aspect, caps, colour, words on
+screen, sides, timeline; small persistent text = watermark, ignored) -> kinetic lyrics
+(`studio._lyric_overlays`, Whisper timings + `_fix_lyrics` with the creator's on-screen spelling,
+size by the SHORT side, `slide` anim). Behind-the-person words use `subject.person_matte` (hardened
+probability, person components only, guided-filter edges, recomputed on cuts) - a soft u2net map
+used as alpha gave ghost text and blobs bigger than the person. Layout never covers the head (top
+fifth of the matte), at most 30 % of a word behind the body, words of a screen move as one group;
+a word >40 % hidden at draw time is drawn in front.
+
+Other new tools:
+- `motion.main caption VIDEO --style karaoke|pop|bold` - faster-whisper (CPU, no torch) word
+  timings -> phrases (1-4 words, break at punctuation / 0.3 s pause, >= 0.35 s on screen) ->
+  `karaoke` text anim (whole phrase, spoken word in the accent colour). Transcripts cached.
+- `subject_pop` effect (`motion/subject.py`, rembg u2net_human_seg ~0.66 s/frame CPU, masks reused
+  for 1/15 s) - context `subject` ONLY (templates never segment gameplay). Overlay param
+  `"behind": true` = text behind the person.
+- `zoom3d` effect (`motion/depth.py` -> `ai_worker/depth_worker.py` in .venv-chatterbox: Depth
+  Anything V2 SMALL, Apache-2.0; ~50 s first call) - context `still3d` only.
+- `mixlib.gl` = 123 gl-transitions (MIT/BSD, `library/gl_transitions.json`) on the GPU via moderngl
+  (AMD iGPU, headless GL 3.3, ~51 ms/frame at 1080x1920). 6 pass through a blank frame at p=0.5 by
+  design (skipped in reels).
+- `motion.main lut-export` - 247 of our colour looks as .cube (CapCut/VN/Premiere/Resolve);
+  FFmpeg lut3d of the export matches our grade to mean 0.4 levels. `reel --lut` applies any .cube.
+- NOT yet wired: RIFE frame interpolation (rife-ncnn-vulkan downloaded to motion/cache/tools but
+  running the binary needs the user's permission).
+- Deps: main venv got librosa, scenedetect, moderngl, faster-whisper - keep `numpy==2.4.6`
+  (numba) and ONLY `opencv-python-headless` (scenedetect pulls opencv-python; uninstall it).
+
 ## Harmony: beat lock, hit-on-the-frame sound, theme-matched hooks
 
 - **Beat lock (replay + speedrun):** the tempo is fixed up front (seeded, 132-150 bpm) and the

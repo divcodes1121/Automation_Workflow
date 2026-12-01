@@ -1,6 +1,6 @@
 # Motion Editor: Manual
 
-How to turn your Clash Royale recordings into edited Shorts and a long-form video, and what each command produces.
+How to turn your Clash Royale recordings into edited Shorts and a long-form video (sections 1-8), how to make Instagram Reels / TikToks from any footage (section 9), and how to use the studio: describe the edit in a sentence, copy a reference, learn a style (section 10).
 
 All commands run from the project folder in PowerShell or Command Prompt:
 
@@ -273,7 +273,7 @@ Check the totals with `motion.main library`.
 
 ---
 
-## 5b. Effects and transitions (149 effects, 129 transitions)
+## 5b. Effects and transitions (1,469 effect presets, 306 transitions + 123 GPU transitions)
 
 **Effects** (`motion\library\effects.json`, engine `motion\fxlib.py`) are real image operations with tuned presets:
 
@@ -302,7 +302,7 @@ The editor places them by **context**:
 | `overtime` | From the moment overtime starts |
 | `finish` | The match-ending hit |
 
-**Transitions** (`motion\library	ransitions.json`):
+**Transitions** (`motion\library\transitions.json`):
 - **107 two-frame A→B transitions**, engine `motion\mixlib.py`:
   - dissolve and dips
   - wipes at 8 angles (hard and soft)
@@ -312,9 +312,11 @@ The editor places them by **context**:
   - clock wipes, barn doors, blinds, checkerboards
   - block, noise and cloud dissolves, spirals, waves
   - cross-zoom, spin, squeeze, split, flip, zoom in/out, ripple, swirl, blur and pixel dissolves, glitch
-- **22 single-shot transitions:** whip, zoom-blur, glitch, spin, pixelate, blur, stretch, shake, iris, soft flash
+- **22 single-shot transitions:** whip, zoom-blur, glitch, spin, pixelate, blur, stretch, shake, iris, soft flash, fade to black
+- **`whippan`:** a real whip pan. Both shots travel through frame together with a motion blur that follows the speed (no mirrored fill at the edge). The studio uses it when the camera pans at a cut.
+- **123 GPU transitions** (gl-transitions, MIT/BSD, `motion\library\gl_transitions.json`) run on the graphics card through `motion\gltrans.py`.
 
-Each cut picks one that matches its energy (calm or hard) and never repeats within a video.
+Each cut picks one that matches its energy (calm or hard) and never repeats within a video. In the studio, transitions follow the **camera and the music** instead (section 10).
 
 **See them all:**
 ```
@@ -385,12 +387,115 @@ Deck reveals, the long-form deck panel and match title cards follow the official
 
 **File names must match card names** (`hog-rider.png`, `berserker.png`). A typo like `furnance.png` is reported by `completeness`.
 
+## 9. Instagram Reels / TikTok from any footage (CapCut / VN style)
+
+```
+# any clips (phone, landscape, 24/30/60 fps) and photos + a song -> a 9:16 edit cut to the beat
+.venv\Scripts\python.exe -m motion.main reel clip1.mp4 clip2.mov photo.jpg --song track.mp3 --title "WEEKEND MOOD"
+
+# options
+--style velocity | beatcut     velocity = slow-mo on the beat, speeding into the next cut
+--length 20                    seconds (snapped to whole bars, starts so the drop lands ~1/3 in)
+--theme hyper_tiktok           look, fonts, colours, transitions, hook style (see `templates`)
+--subtitle "..."               a second title line
+--lut my_look.cube             colour-grade the clips with any LUT (under all text)
+--fps 30                       30 is the Reels/TikTok standard; 60 for extra smooth
+--keep-audio 0.2               keep some of the clips' own sound under the song
+```
+
+What it does: reframes every clip to vertical (following faces, else the action), finds the
+beats and the drop, cuts on the beat, puts each clip's most dynamic moment on its beat, adds zoom
+punches, shake, flashes and 123 extra GPU transitions. On people footage the title sits **behind
+the person** and the drop isolates them (background blur / black-and-white / glow outline).
+Photos get a **3D zoom**. You choose and are responsible for the song's licence.
+
+```
+# auto-captions on any video (word-timed, the spoken word lights up)
+.venv\Scripts\python.exe -m motion.main caption my_video.mp4 --style karaoke     # or pop / bold
+
+# our colour looks as .cube LUTs for CapCut, VN, Premiere, DaVinci
+.venv\Scripts\python.exe -m motion.main lut-export -o edited\luts
+
+# CapCut-style templates: clips fill beat-timed slots (13 templates, e.g. velocity_hype,
+# phonk_drift, photo_dump, cinematic_travel, vlog_clean - see the list)
+.venv\Scripts\python.exe -m motion.main template-list
+.venv\Scripts\python.exe -m motion.main template velocity_hype clip1.mp4 clip2.mp4 --song track.mp3
+```
+
+## 10. Studio: describe the edit, copy a reference (Reels from any footage)
+
+The studio is the hands-off way to make a Reel: footage in a folder, one sentence, a finished
+edit. The full user guide (folders and every brief word) is `studio\README.md`, rewritten on every run.
+
+```
+.venv\Scripts\python.exe -m motion.main studio "copy the reference, same song, keep the lighting normal, day in my life vlog, in order, title: Day in my life"
+.venv\Scripts\python.exe -m motion.main studio "..." --dry-run     # only show how the brief was read
+```
+
+**Folders.**
+
+| Folder | What goes in it |
+|---|---|
+| `studio\input\` | Clips and photos; optional `captions.txt` sets story order and per-shot captions |
+| `studio\reference\newest\` | The one edit to copy |
+| `studio\reference\learning\[style]\` | Many edits to learn a style from |
+| `studio\music\` | The song |
+| `studio\output\` | Finished edits and reports |
+| `studio\templates\` | What was learned |
+
+**Who decides:** the brief, then the newest reference, then the learning folder, then defaults.
+
+### How an edit is made
+
+| Step | Module | What happens |
+|---|---|---|
+| Read the brief | `studio.parse_brief` | Keywords and phrases pick a template and settings (looks, length, title, order, rhythm, transitions, speed, `same song`, `exact cuts`, `natural`, `learn from`...) |
+| Read the reference | `reference.analyze` | Cuts (picture area only if it has black bars; threshold 27 for calm edits, 40 with flashes), dissolves, speed modes, flashes, shake, punch-ins, colour, the end card, and its **on-screen text** via RapidOCR: size, case, colour, side, words on screen, timing; watermarks ignored |
+| Learn a style | `reference.learn` | Medians over many references: pace in beats, quick-cut share, transitions, ramps, punch-ins |
+| Prepare the clips | `reel.prep_clips` | Upright (rotation flag), 9:16 reframe or blur fill, per-clip stabilization only where it helps, shot colour matching, 2× optical-flow frames for slow motion |
+| Score every moment | `quality.analyze` | Sharpness, wobble, whip pans (global flow), exposure, interest + LAION aesthetic score (CLIP sidecar, 40 %) |
+| Map the song | `songmap.analyze` | Beats, bars, phrases, sections, chord changes, energy, vocal syllables (voice-band onsets) and lyric word timings (Whisper) |
+| Plan the cuts | `songmap.plan_bars` | Per bar a pattern (hold / 1 / 2+2 / 3+1 / 2+1+1); density follows song activity and rises through each phrase; minimal style keeps every shot 2 or 4 beats; cuts lead the beat by one frame |
+| Pick a clip per shot | `studio.assign_slots` | Story order, quality-aware, a new clip on every phrase start, repeats shown as a 1.32× close-up (the 30 % rule) |
+| Speed | `studio._music_speeds` | One steady speed (minimal) or ramps into strong cuts and slow landings; neighbour-frame blending, no judder |
+| Edit | `reel_templates.direct_template` | Best window of each clip for its shot length, motion matched to the music's energy; transitions follow the camera (whip pan, zoom-through, dissolve), weighted by the music |
+| Text | `studio._lyric_overlays` / `_vlog_text` | Kinetic lyrics in the reference's style (misheard words fixed with the reference's own on-screen text), or a serif title + captions; placed off faces and main objects, on calm areas, behind people (clean person cut-out, `subject.person_matte`) |
+| Render | `compositor` | Fade to black at the end, mix to -14 LUFS |
+
+### Reading the result
+
+Every edit writes `studio\output\<stamp>_<style>.report.json`:
+- how the brief was understood;
+- what the reference and the learning folder contributed;
+- per-clip quality and why a clip was left out;
+- where each cut sits in the music;
+- speeds, transitions and lyric words.
+
+`.edl.json` is the complete edit, and can be re-rendered with `render`.
+
+### Models and tools it uses (all local)
+
+| What | Licence | Runs in |
+|---|---|---|
+| librosa, PySceneDetect | ISC, BSD-3 | `.venv` |
+| faster-whisper (word timings) | MIT | `.venv` |
+| RapidOCR (reference text) | Apache-2.0 | `.venv` (installed `--no-deps`) |
+| rembg U²-Net (person / object cut-outs) | MIT | `.venv` |
+| YuNet (faces) | MIT | `.venv` |
+| vid.stab (FFmpeg) | GPL | FFmpeg |
+| LAION aesthetic predictor on CLIP ViT-B/32 | MIT | `.venv-chatterbox` via `ai_worker\aesthetic_worker.py` |
+| Depth Anything V2 Small | Apache-2.0 | `.venv-chatterbox` via `ai_worker\depth_worker.py` |
+
 ## Where things live
 
 ```
 gameplay\incoming\          drop recordings here
 edited\sessions\<name>\     everything produced for one recording
+edited\reels\               reels made with `reel` / `template`
+studio\                     the studio (input, reference\newest, reference\learning, music, output, templates)
 motion\library\             the creative library (editable)
-motion\cache\               voice cache, action tracks, stills (safe to delete; rebuilt on demand)
+motion\cache\               voice, action tracks, reel preps, quality / song / reference analyses, models (safe to delete; rebuilt on demand)
+ai_worker\                  model sidecars that run in .venv-chatterbox (depth, aesthetic)
 docs\MOTION_MANUAL.md       this manual
+studio\README.md            the studio guide (every brief word)
 ```
