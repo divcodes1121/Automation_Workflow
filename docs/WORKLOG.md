@@ -6,22 +6,14 @@ Read this first when you come back to the project. Last updated **2026-12-01**.
 
 ## Where things stand
 
-The Clash Royale pipeline is committed and pushed:
-- **Recording to Shorts and long-form on YouTube:** `backend.main auto`.
+Everything is committed and pushed to `master` (2026-12-01):
+- **Clash Royale pipeline**, recording to Shorts and long-form on YouTube: `backend.main auto`.
+- **Reels tools, the Studio, music-synced editing, the quality model, lyric-text copying** (commit `e07ed6e`) and their docs (`79ef2f7`).
 
-Everything since commit `d576f9f` is **not committed yet**:
-- the Reels tools
-- the Studio
-- the music-synced editing
-- the quality model
-- the lyric-text copying
-- all the doc updates
-
-To pick up tomorrow:
+To pick up:
 
 ```bash
 cd "C:\Users\singh\OneDrive\Desktop\CR AI Workflow"
-git status                                   # the uncommitted work
 .venv\Scripts\python.exe -m motion.main studio "copy the reference, same song, keep the lighting normal, day in my life vlog, in order, title: Day in my life"
 ```
 
@@ -33,8 +25,8 @@ The latest finished edit is `studio\output\day_in_my_life_lyrics.mp4`. It is you
 
 | Item | State |
 |---|---|
-| Commit and push all the uncommitted work | Waiting for your go-ahead |
-| Old test renders in `studio\output\` | About 36 timestamped files. The named ones (`day_in_my_life_*.mp4`) are the milestones. Waiting for your go-ahead to delete the rest. |
+| Commit and push all the uncommitted work | Done 2026-12-01 (`e07ed6e`, `79ef2f7`) |
+| Old test renders in `studio\output\` | Done 2026-12-01: the 36 timestamped `.mp4` files were deleted (915 MB). The `.edl.json` / `.report.json` / `.sound.txt` records were kept (1.6 MB), because the milestones' own edits are among them. `_look\` and the `_*.jpg` contact sheets are look-dev scratch (12 MB). |
 | RIFE frame interpolation (`motion\cache\tools`) | Downloaded but never run (the run was blocked). Optical-flow in-between frames are built in instead. |
 | More references for `studio\reference\learning\` | Waiting for you. Drop 5–15 reels per style folder. |
 
